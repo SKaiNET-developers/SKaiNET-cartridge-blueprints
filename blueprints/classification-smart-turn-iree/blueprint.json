@@ -1,0 +1,538 @@
+{
+  "spec_version": "0.4",
+  "kind": "blueprint",
+  "id": "classification-smart-turn-iree",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "IN PROGRESS: convert and the upstream parity check work; the remaining steps are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, calibrated, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
+  "descriptor_template": {
+    "family": "smart-turn",
+    "execution_mode": "native",
+    "model": {
+      "name": "smart-turn",
+      "variant": "iree-fp32",
+      "upstream": {
+        "source": "https://github.com/pipecat-ai/smart-turn",
+        "license": "BSD-2-Clause"
+      }
+    },
+    "modality": "audio",
+    "task": "classification",
+    "io": {
+      "mode": "batch",
+      "input": {
+        "dtype": "float32",
+        "shape": [
+          80,
+          800
+        ]
+      },
+      "output": {
+        "dtype": "float32",
+        "shape": [
+          2
+        ]
+      }
+    },
+    "attributes": {
+      "task_profile": "classification/v1",
+      "endpointing": "semantic",
+      "frontend": {
+        "sample_rate_hz": 16000,
+        "window_seconds": 8,
+        "window": "last 128000 samples, zero-padded at the front",
+        "waveform_normalize": "zero mean, unit variance over the padded window, epsilon 1e-7",
+        "features": "whisper log-mel",
+        "n_mels": 80,
+        "n_fft": 400,
+        "hop": 160,
+        "frames": 800,
+        "layout": "[n_mels, frames]"
+      },
+      "weights": "fp32",
+      "runtime_hint": {
+        "runtime": "iree",
+        "version": "3.11.0",
+        "function": "classify",
+        "contract": "single-shot module: one function, one input tensor [1, 80, 800], one output tensor [1, 2] holding [0, z] where sigmoid(z) is the probability that the turn is complete"
+      }
+    }
+  },
+  "sources": [
+    {
+      "name": "smart-turn-onnx",
+      "role": "weights",
+      "uri": "hf://pipecat-ai/smart-turn-v3",
+      "revision": "f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
+      "files": [
+        {
+          "path": "smart-turn-v3.2-gpu.onnx",
+          "digest": "sha256:ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be",
+          "size": 32411198
+        }
+      ],
+      "license": "BSD-2-Clause",
+      "license_url": "https://huggingface.co/pipecat-ai/smart-turn-v3/blob/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/README.md",
+      "redistribution": "allowed"
+    },
+    {
+      "name": "encoder-whisper-tiny",
+      "role": "weights",
+      "uri": "hf://openai/whisper-tiny",
+      "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+      "files": [
+        {
+          "path": "config.json",
+          "digest": "sha256:ffdccec4f3211f4c63310f2b7098f309fe70f3952cedc5e4d11e43f5b2379b98",
+          "size": 1983
+        },
+        {
+          "path": "model.safetensors",
+          "digest": "sha256:7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395",
+          "size": 151061672
+        }
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/openai/whisper-tiny/blob/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/README.md",
+      "redistribution": "allowed"
+    }
+  ],
+  "toolchain": {
+    "skainet": {
+      "version": "0.65.0",
+      "coordinates": "sk.ainet:skainet-bom",
+      "description": "SKaiNET NN DSL, training DSL and autograd, ONNX reader, StableHLO export. PLACEHOLDER: the release that contains pos_weight, gradient clipping and checkpoints is needed for training."
+    },
+    "skainet-audio": {
+      "version": "0.2.2",
+      "coordinates": "sk.ainet.audio:audio-mel",
+      "description": "Log-mel on the host. PLACEHOLDER: audio-nn, audio-train and audio-turn (SKEEP-011) and waveform normalization do not exist in this version."
+    },
+    "skainet-transformers": {
+      "version": "0.64.2",
+      "coordinates": "sk.ainet.transformers:skainet-transformers-inference-whisper",
+      "description": "The Whisper encoder. PLACEHOLDER: the release whose encoder implements AudioEncoder and takes a batch is needed."
+    },
+    "iree-tools": {
+      "version": "3.11.0",
+      "image": "skainet/iree-compiler:3.11.0",
+      "description": "IREE tools (StableHLO -> IREE)"
+    },
+    "iree-android-runtime": {
+      "version": "0.64.2",
+      "coordinates": "sk.ainet.transformers:skainet-transformers-runtime-iree-android",
+      "description": "libskainet_iree_module.so + IreeModuleRunner (generic single-shot module runner)"
+    },
+    "blueprint-plugin": {
+      "version": "0.1.0",
+      "coordinates": "sk.ainet.cartridge.blueprint"
+    }
+  },
+  "targets": [
+    {
+      "id": "vulkan-arm64",
+      "target": {
+        "hardware": "IREE-arm64-v8a",
+        "abi": "arm64-v8a",
+        "accelerator": "Vulkan GPU (valhall4)"
+      },
+      "requirements": {
+        "needs_accelerator": true,
+        "memory_mb": 128,
+        "os": {
+          "name": "android",
+          "min_api": 29
+        }
+      },
+      "params": {
+        "backend": "vulkan",
+        "iree_target": "valhall4",
+        "device": "vulkan"
+      }
+    },
+    {
+      "id": "cpu-arm64",
+      "target": {
+        "hardware": "IREE-arm64-v8a",
+        "abi": "arm64-v8a"
+      },
+      "requirements": {
+        "needs_accelerator": false,
+        "memory_mb": 128,
+        "os": {
+          "name": "android",
+          "min_api": 29
+        }
+      },
+      "params": {
+        "backend": "cpu",
+        "iree_target": "arm64",
+        "device": "local-task"
+      }
+    },
+    {
+      "id": "vulkan-armv7",
+      "target": {
+        "hardware": "IREE-armeabi-v7a",
+        "abi": "armeabi-v7a",
+        "accelerator": "Vulkan GPU (valhall4)"
+      },
+      "requirements": {
+        "needs_accelerator": true,
+        "memory_mb": 128,
+        "os": {
+          "name": "android",
+          "min_api": 29
+        }
+      },
+      "params": {
+        "backend": "vulkan",
+        "iree_target": "valhall4",
+        "device": "vulkan"
+      }
+    },
+    {
+      "id": "cpu-armv7",
+      "target": {
+        "hardware": "IREE-armeabi-v7a",
+        "abi": "armeabi-v7a"
+      },
+      "requirements": {
+        "needs_accelerator": false,
+        "memory_mb": 128,
+        "os": {
+          "name": "android",
+          "min_api": 29
+        }
+      },
+      "params": {
+        "backend": "cpu",
+        "iree_target": "arm32",
+        "device": "local-task"
+      }
+    }
+  ],
+  "flavors": [
+    {
+      "id": "upstream-v3-2",
+      "description": "The upstream smart-turn v3.2 fp32 weights, converted. 23 languages including English and German. No training.",
+      "sources": [
+        "smart-turn-onnx"
+      ],
+      "descriptor_overrides": {
+        "model": {
+          "variant": "iree-fp32-upstream-v3-2",
+          "checkpoint": "pipecat-ai/smart-turn-v3"
+        },
+        "attributes": {
+          "languages": [
+            "en",
+            "de"
+          ],
+          "encoder": {
+            "id": "openai/whisper-tiny, fine-tuned by upstream",
+            "revision": "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"
+          }
+        }
+      }
+    },
+    {
+      "id": "whisper-tiny-ende",
+      "description": "Whisper-tiny encoder with a head trained by this recipe on English and German.",
+      "sources": [
+        "encoder-whisper-tiny"
+      ],
+      "descriptor_overrides": {
+        "model": {
+          "variant": "iree-fp32-whisper-tiny-ende",
+          "checkpoint": "openai/whisper-tiny"
+        },
+        "attributes": {
+          "languages": [
+            "en",
+            "de"
+          ],
+          "encoder": {
+            "id": "openai/whisper-tiny",
+            "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af"
+          }
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "dataset",
+      "role": "other",
+      "required": true,
+      "description": "A manifest of labeled 16 kHz mono recordings with columns label (incomplete / complete) and language, split into train, dev and test. Read at build time only; never placed in the pack. Its license enters the effective license of everything trained or calibrated on it. The reference data is pipecat-ai/smart-turn-data-v3.2-train and -test (CC-BY-4.0), rows with language eng or deu, at revision f8c95d284595defb6b88a715c356cbc5c31b7ad1 of the train set."
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch",
+      "kind": "fetch",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "smart-turn-onnx",
+        "encoder-whisper-tiny"
+      ],
+      "produces": [
+        "smart-turn-onnx-files",
+        "encoder-whisper-tiny-files"
+      ],
+      "description": "SKaiNET data-source: hf:// at the pinned revision, SHA-256 verified. Only the selected flavor's source is fetched."
+    },
+    {
+      "id": "convert",
+      "kind": "convert",
+      "tool": "skainet",
+      "uses": [
+        "smart-turn-onnx-files"
+      ],
+      "produces": [
+        "model-weights"
+      ],
+      "description": "Flavor upstream-v3-2 only. Kotlin (ConvertCli): ONNX initializers -> safetensors under the parameter names of the Kotlin model. Shapes are checked tensor by tensor."
+    },
+    {
+      "id": "features",
+      "kind": "export",
+      "tool": "skainet-transformers",
+      "uses": [
+        "encoder-whisper-tiny-files",
+        "dataset"
+      ],
+      "produces": [
+        "features"
+      ],
+      "description": "Trained flavors, frozen encoder only. Kotlin (FeaturesCli): every recording through normalize, log-mel and the encoder; the 400 x 384 rows cached in safetensors shards. Resumable."
+    },
+    {
+      "id": "train",
+      "kind": "train",
+      "tool": "skainet",
+      "uses": [
+        "features",
+        "dataset"
+      ],
+      "produces": [
+        "model-weights",
+        "label-set-json",
+        "train-report"
+      ],
+      "params": {
+        "seed": 20261127,
+        "freeze_encoder": true,
+        "pool_hidden": 256,
+        "dropout": 0.1,
+        "learning_rate": 5e-05,
+        "weight_decay": 0.01,
+        "warmup_ratio": 0.2,
+        "schedule": "cosine",
+        "pos_weight": "per batch, clamped to [0.1, 10]",
+        "batch": 32,
+        "epochs": 4
+      },
+      "description": "Trained flavors. Kotlin (TrainCli) with the SKaiNET-audio training DSL. Values follow the upstream recipe except the batch size."
+    },
+    {
+      "id": "calibrate",
+      "kind": "calibrate",
+      "tool": "skainet",
+      "uses": [
+        "model-weights",
+        "dataset"
+      ],
+      "produces": [
+        "calibration-json"
+      ],
+      "params": {
+        "seed": 20261127,
+        "score": "max_softmax",
+        "target_risk": 0.05
+      },
+      "description": "Temperature and accept / reject thresholds fitted on the dev split (ADR-019)."
+    },
+    {
+      "id": "measure",
+      "kind": "measure",
+      "tool": "skainet",
+      "uses": [
+        "model-weights",
+        "calibration-json",
+        "dataset"
+      ],
+      "produces": [
+        "measure-report"
+      ],
+      "description": "Accuracy, precision, recall and F1 on the test split, overall and per language."
+    },
+    {
+      "id": "export",
+      "kind": "export",
+      "tool": "skainet",
+      "uses": [
+        "model-weights"
+      ],
+      "produces": [
+        "model-mlir"
+      ],
+      "description": "Kotlin (ExportCli): the same model definition traced with the weights -> StableHLO, one function classify(mel[1, 80, 800]) -> logits[1, 2]."
+    },
+    {
+      "id": "compile",
+      "kind": "compile",
+      "tool": "iree-tools",
+      "uses": [
+        "model-mlir"
+      ],
+      "produces": [
+        "model-vmfb"
+      ],
+      "per_target": true,
+      "description": "StableHLO -> .vmfb for the target."
+    },
+    {
+      "id": "build-runtime",
+      "kind": "build-runtime",
+      "tool": "iree-android-runtime",
+      "produces": [
+        "runtime-so"
+      ],
+      "per_target": true,
+      "description": "The generic IREE module runner for the target ABI, from the pinned runtime artifact."
+    },
+    {
+      "id": "pack",
+      "kind": "pack",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "runtime-so",
+        "model-vmfb",
+        "model-weights",
+        "calibration-json",
+        "label-set-json"
+      ],
+      "produces": [
+        "pack-dir"
+      ],
+      "description": "descriptor.json, manifest.json and artifacts/ laid out as a pack_dir."
+    },
+    {
+      "id": "sign",
+      "kind": "sign",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "pack-dir"
+      ],
+      "produces": [
+        "signed-pack"
+      ],
+      "description": "Ed25519 signature over the manifest."
+    }
+  ],
+  "outputs": [
+    {
+      "from": "runtime-so",
+      "role": "runtime",
+      "path": "artifacts/runtime/libskainet_iree_module.so",
+      "derived_from": []
+    },
+    {
+      "from": "model-vmfb",
+      "role": "model",
+      "path": "artifacts/model/smart-turn.vmfb",
+      "derived_from": [
+        "smart-turn-onnx"
+      ],
+      "flavor": "upstream-v3-2"
+    },
+    {
+      "from": "model-weights",
+      "role": "weights",
+      "path": "artifacts/weights/smart-turn.safetensors",
+      "derived_from": [
+        "smart-turn-onnx"
+      ],
+      "flavor": "upstream-v3-2"
+    },
+    {
+      "from": "calibration-json",
+      "role": "calibration",
+      "path": "artifacts/calibration/calibration.json",
+      "derived_from": [
+        "smart-turn-onnx",
+        "dataset"
+      ],
+      "flavor": "upstream-v3-2"
+    },
+    {
+      "from": "label-set-json",
+      "role": "other",
+      "path": "artifacts/other/label-set.json",
+      "derived_from": [],
+      "flavor": "upstream-v3-2"
+    },
+    {
+      "from": "model-vmfb",
+      "role": "model",
+      "path": "artifacts/model/smart-turn.vmfb",
+      "derived_from": [
+        "encoder-whisper-tiny",
+        "dataset"
+      ],
+      "flavor": "whisper-tiny-ende"
+    },
+    {
+      "from": "model-weights",
+      "role": "weights",
+      "path": "artifacts/weights/smart-turn.safetensors",
+      "derived_from": [
+        "encoder-whisper-tiny",
+        "dataset"
+      ],
+      "flavor": "whisper-tiny-ende"
+    },
+    {
+      "from": "calibration-json",
+      "role": "calibration",
+      "path": "artifacts/calibration/calibration.json",
+      "derived_from": [
+        "encoder-whisper-tiny",
+        "dataset"
+      ],
+      "flavor": "whisper-tiny-ende"
+    },
+    {
+      "from": "label-set-json",
+      "role": "other",
+      "path": "artifacts/other/label-set.json",
+      "derived_from": [],
+      "flavor": "whisper-tiny-ende"
+    }
+  ],
+  "verification": [
+    {
+      "id": "upstream-parity",
+      "kind": "parity",
+      "tolerance": 0.001,
+      "on_device": false,
+      "description": "Flavor upstream-v3-2: sigmoid of the eager SKaiNET logit vs the probability onnxruntime returns for the pinned ONNX file on test recordings; maximum absolute difference within the tolerance."
+    },
+    {
+      "id": "host-parity",
+      "kind": "parity",
+      "tolerance": 0.001,
+      "on_device": false,
+      "description": "The compiled module's logits vs the eager SKaiNET forward of the same weights on test recordings: maximum absolute difference within the tolerance, same top class."
+    },
+    {
+      "id": "test-accuracy",
+      "kind": "task-metric",
+      "tolerance": 0.02,
+      "on_device": false,
+      "description": "Trained flavors (ADR-018): a re-materialization from the same blueprint, profile, inputs and seed reaches the test accuracy of the measure step's report within the tolerance (absolute)."
+    }
+  ]
+}
