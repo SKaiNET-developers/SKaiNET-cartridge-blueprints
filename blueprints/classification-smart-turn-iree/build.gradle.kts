@@ -5,8 +5,10 @@
 // log-mel, and the reading of the two logits.
 // (2) The recipe (src/jvmBuild): the model in the SKaiNET DSL and the tools behind blueprint.json's `steps`.
 //
-// State: the `convert` step and the upstream parity check exist. features, train, calibrate, measure, export,
-// compile and pack are not written yet, so `materializeCartridge` does not work for this blueprint.
+// State: flavor `upstream-v3-2` materializes (fetch, convert, export, compile, build-runtime, pack, sign).
+// features, train, calibrate, measure and the device binding are not written yet.
+//
+//   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 import groovy.json.JsonSlurper
 import sk.ainet.cartridge.blueprint.gradle.IreeCompileTask
 import java.nio.file.Files
@@ -23,6 +25,9 @@ val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.63.
 
 /** SKaiNET-transformers: the Whisper encoder. Its BOM pins SKaiNET core 0.63.0. */
 val transformersVersion = providers.gradleProperty("transformersVersion").getOrElse("0.64.2")
+
+/** The SKaiNET-transformers Android runtime with the generic module runner `libskainet_iree_module.so`. */
+val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.64.2")
 
 /** The protobuf runtime SKaiNET's ONNX reader is generated against; it is not on that module's API. */
 val pbandkVersion = "0.16.0"
@@ -99,10 +104,24 @@ tasks.withType<Test>().configureEach {
 }
 
 // ------------------------------------------------------------------------------------------------------------
-// The recipe (blueprint.json `steps`): `convert` and `export` so far.
+// The recipe (blueprint.json `steps`). `fetch`, `pack` and `sign` are the plugin's.
+//
+//   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 // ------------------------------------------------------------------------------------------------------------
 
+/** The flavor this recipe can build today. `whisper-tiny-ende` needs the features and train steps. */
+val upstreamFlavor = "upstream-v3-2"
+
 val work = layout.buildDirectory.dir("blueprint/work")
+val selected = blueprint.target.map { t ->
+    if (t.flavors != listOf(upstreamFlavor)) {
+        throw GradleException(
+            "The profile must select exactly the flavor \"$upstreamFlavor\"; it selects ${t.flavors}. " +
+                "Flavor \"whisper-tiny-ende\" is declared in blueprint.json, but its features and train steps are not written yet.",
+        )
+    }
+    t
+}
 
 /** A step tool of this module's `build` compilation, on JDK 21 with the vector API SKaiNET's CPU backend uses. */
 fun tool(name: String, main: String, configure: JavaExec.() -> Unit) =
@@ -116,28 +135,71 @@ fun tool(name: String, main: String, configure: JavaExec.() -> Unit) =
         configure()
     }
 
-// convert — flavor upstream-v3-2: the upstream ONNX initializers under the Kotlin model's parameter names.
-val upstreamOnnx = providers.gradleProperty("smartTurnOnnx")
-val convertedWeights = work.map { it.file("convert/upstream-v3-2/smart-turn.safetensors") }
-tool("convert", "recipe.ConvertCliKt") {
-    description = "convert: upstream smart-turn ONNX weights -> smart-turn.safetensors (ConvertCli). Needs -PsmartTurnOnnx=<file>."
-    outputs.file(convertedWeights)
+// fetch — the pinned upstream file, digest-verified by `blueprintFetch` (needs a profile). For work on the recipe
+// without a profile, -PsmartTurnOnnx=<file> names a local copy instead; the tests use the same property.
+val localOnnx = providers.gradleProperty("smartTurnOnnx")
+val upstreamOnnx: Provider<RegularFile> =
+    if (localOnnx.isPresent) layout.file(localOnnx.map { file(it) })
+    else blueprint.sourceFile("smart-turn-onnx", "smart-turn-v3.2-gpu.onnx")
+
+// convert — the upstream ONNX initializers under the Kotlin model's parameter names, and the label set.
+val convertDir = work.map { it.dir("convert/$upstreamFlavor") }
+val convert = tool("convert", "recipe.ConvertCliKt") {
+    description = "convert: upstream smart-turn ONNX weights -> smart-turn.safetensors, and label-set.json (ConvertCli)"
+    inputs.file(upstreamOnnx).withPathSensitivity(PathSensitivity.NONE)
+    outputs.dir(convertDir)
     doFirst {
-        val onnx = upstreamOnnx.orNull ?: throw GradleException("pass -PsmartTurnOnnx=/path/to/smart-turn-v3.2-gpu.onnx")
-        args("--onnx", onnx, "--out", convertedWeights.get().asFile.absolutePath)
+        args(
+            "--onnx", upstreamOnnx.get().asFile.absolutePath,
+            "--out", convertDir.get().file("smart-turn.safetensors").asFile.absolutePath,
+            "--label-set", convertDir.get().file("label-set.json").asFile.absolutePath,
+        )
     }
 }
+// `map`, not `flatMap`: the provider must carry the task that writes the file.
+val convertedWeights = convert.map { convertDir.get().file("smart-turn.safetensors") }
+val labelSet = convert.map { convertDir.get().file("label-set.json") }
 
 // export — the same model definition, traced with the weights -> StableHLO.
-val modelMlir = work.map { it.file("export/upstream-v3-2/smart-turn.mlir") }
-tool("exportStableHlo", "recipe.ExportCliKt") {
+val modelMlir = work.map { it.file("export/$upstreamFlavor/smart-turn.mlir") }
+val export = tool("exportStableHlo", "recipe.ExportCliKt") {
     description = "export: the model with its weights -> smart-turn.mlir, one static StableHLO function (ExportCli)"
-    dependsOn("convert")
     inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
     outputs.file(modelMlir)
     maxHeapSize = "8g"
     doFirst { args("--weights", convertedWeights.get().asFile.absolutePath, "--out", modelMlir.get().asFile.absolutePath) }
 }
+
+// compile — the graph -> .vmfb for the profile's target.
+val compile = tasks.register<IreeCompileTask>("compile") {
+    group = "cartridge blueprint steps"
+    description = "compile: smart-turn.mlir -> smart-turn.vmfb for the profile's target (IREE)"
+    image.set(selected.map { it.image("iree-tools") })
+    input.set(export.map { modelMlir.get() })
+    backend.set(selected.map { it.param("backend") })
+    target.set(selected.map { it.param("iree_target") })
+    output.set(work.zip(selected) { w, t -> w.file("compile/${t.id}/$upstreamFlavor/smart-turn.vmfb") })
+}
+
+// build-runtime — the generic single-shot module runner for the target ABI, from the released Android runtime (AAR).
+val runtimeAar: Configuration = configurations.create("runtimeAar") { isCanBeConsumed = false; isTransitive = false }
+dependencies { runtimeAar("sk.ainet.transformers:skainet-transformers-runtime-iree-android:$moduleRuntimeVersion@aar") }
+
+val extractRuntime = tasks.register<Copy>("extractRuntime") {
+    group = "cartridge blueprint steps"
+    description = "build-runtime: libskainet_iree_module.so for the target ABI, from the released SKaiNET-transformers runtime"
+    val abi = selected.map { it.abi }
+    from(runtimeAar.elements.map { files -> files.map { zipTree(it) } }) {
+        include { it.path == "jni/${abi.get()}/libskainet_iree_module.so" }
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(work.zip(selected) { w, t -> w.dir("runtime/${t.abi}") })
+}
+
+blueprint.product("runtime-so", extractRuntime.map { work.get().file("runtime/${selected.get().abi}/libskainet_iree_module.so") })
+blueprint.product("model-vmfb", compile.flatMap { it.output }, flavor = upstreamFlavor)
+blueprint.product("label-set-json", labelSet, flavor = upstreamFlavor)
 
 // ------------------------------------------------------------------------------------------------------------
 // Verification `host-parity`: the compiled function against the eager model, on this machine.
@@ -145,24 +207,22 @@ tool("exportStableHlo", "recipe.ExportCliKt") {
 //   ./gradlew :blueprints:classification-smart-turn-iree:parityHost -PsmartTurnOnnx=<file>
 // ------------------------------------------------------------------------------------------------------------
 
-/** The compiler image pinned in blueprint.json's toolchain. */
+/** The compiler image pinned in blueprint.json's toolchain; read here so the check runs without a profile. */
 @Suppress("UNCHECKED_CAST")
 val ireeImage: String = (((JsonSlurper().parse(file("blueprint.json")) as Map<String, Any?>)["toolchain"] as Map<String, Any?>)["iree-tools"] as Map<String, Any?>)["image"] as String
 
-val parityDir = layout.buildDirectory.dir("parity/upstream-v3-2")
+val parityDir = layout.buildDirectory.dir("parity/$upstreamFlavor")
 val parityInputs = tool("parityInputs", "recipe.ParityCliKt") {
     group = "verification"
     description = "parity: log-mels and the eager model's logits for them (ParityCli --mode write)"
-    dependsOn("convert")
     inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
     outputs.dir(parityDir.map { it.dir("io") })
     doFirst { args("--mode", "write", "--weights", convertedWeights.get().asFile.absolutePath, "--dir", parityDir.get().dir("io").asFile.absolutePath) }
 }
 val parityCompile = tasks.register<IreeCompileTask>("parityCompile") {
     group = "verification"
-    dependsOn("exportStableHlo")
     image.set(ireeImage)
-    input.set(modelMlir)
+    input.set(export.map { modelMlir.get() })
     backend.set("cpu")
     target.set("host")
     output.set(parityDir.map { it.file("smart-turn.vmfb") })
@@ -197,7 +257,7 @@ tool("onnxInventory", "recipe.OnnxInventoryCliKt") {
     group = "verification"
     description = "Lists the initializers and node types SKaiNET's ONNX reader finds in -PsmartTurnOnnx=<file>."
     doFirst {
-        val onnx = upstreamOnnx.orNull ?: throw GradleException("pass -PsmartTurnOnnx=/path/to/model.onnx")
+        val onnx = localOnnx.orNull ?: throw GradleException("pass -PsmartTurnOnnx=/path/to/model.onnx")
         args("--onnx", onnx)
         providers.gradleProperty("inventoryOut").orNull?.let { args("--out", it) }
     }

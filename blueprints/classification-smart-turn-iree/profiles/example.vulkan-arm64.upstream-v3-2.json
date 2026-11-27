@@ -1,0 +1,20 @@
+{
+  "spec_version": "0.4",
+  "kind": "materialization-profile",
+  "blueprint": {
+    "id": "classification-smart-turn-iree",
+    "version": "0.1.0"
+  },
+  "target": "vulkan-arm64",
+  "flavors": [
+    "upstream-v3-2"
+  ],
+  "cartridge": {
+    "version": "0.1.0"
+  },
+  "signing": {
+    "keyid": "my-dev-key",
+    "signer": "<you>",
+    "key_ref": "CARTRIDGE_SIGNING_KEY"
+  }
+}

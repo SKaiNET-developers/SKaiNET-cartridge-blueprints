@@ -73,4 +73,31 @@ class BlueprintBoundaryTest {
         val parity = list("verification").single { it.text("id") == "upstream-parity" }
         assertEquals(1e-3, parity.text("tolerance").toDouble())
     }
+
+    @Test
+    fun `the example profiles select what the recipe can build and carry no measurements`() {
+        val targets = list("targets").map { it.text("id") }.toSet()
+        val profiles = File(dir, "profiles").listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
+        assertTrue(profiles.isNotEmpty())
+        for (file in profiles) {
+            val profile = Json.parseToJsonElement(file.readText()).jsonObject
+            val blueprint = profile.getValue("blueprint").jsonObject
+            assertEquals(bp.text("id"), blueprint.text("id"), file.name)
+            assertEquals(bp.text("version"), blueprint.text("version"), file.name)
+            assertTrue(profile.text("target") in targets, "${file.name}: unknown target")
+            assertEquals(listOf("upstream-v3-2"), profile.getValue("flavors").jsonArray.map { it.jsonPrimitive.content }, file.name)
+            // Performance is measured on the materializing party's device; an example must not suggest numbers.
+            assertTrue("measurements" !in profile, "${file.name}: an example profile carries no measurements")
+        }
+    }
+
+    @Test
+    fun `the weights are packed once, inside the compiled module`() {
+        val outputs = list("outputs")
+        assertTrue(outputs.none { it.text("role") == "weights" }, "the module folds the weights; a second copy would double the pack")
+        for (flavor in list("flavors").map { it.text("id") }) {
+            assertEquals(1, outputs.count { it.text("role") == "model" && it["flavor"]?.jsonPrimitive?.content == flavor }, flavor)
+        }
+        assertEquals(1, outputs.count { it.text("role") == "runtime" })
+    }
 }

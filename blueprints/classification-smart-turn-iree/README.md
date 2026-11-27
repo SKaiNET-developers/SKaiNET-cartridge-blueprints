@@ -2,15 +2,16 @@
 
 A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn): a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined in the SKaiNET DSL and compiled with IREE.
 
-**Status: in progress.** The inference path works on a development machine and is checked against upstream. The blueprint cannot be materialized into a pack yet.
+**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the model is checked against upstream on a development machine. No pack has run on a device yet, and there is no device binding.
 
 | Step | State |
 |---|---|
-| `convert`: upstream ONNX weights under the Kotlin model's names | works |
+| `fetch`: the pinned upstream file, digest-verified | works |
+| `convert`: upstream ONNX weights under the Kotlin model's names, and the label set | works |
 | `export`: the model traced to one StableHLO function | works |
-| Compile with IREE and run on the host CPU | works (`parityHost`) |
+| `compile`: CPU and Vulkan, arm64-v8a and armeabi-v7a | compiles; not run on a device |
+| `build-runtime`, `pack`, `sign` | works; signature and artifact digests verified with the spec's `verify_manifest.py` |
 | `upstream-parity` and `host-parity` verification | pass |
-| `fetch` wired to the pinned sources, `compile` per Android target, `build-runtime`, `pack`, `sign` | not written |
 | `calibrate`, `measure` | not written |
 | `features`, `train` (flavor `whisper-tiny-ende`) | not written |
 | Device binding (`androidMain`) | not written |
@@ -35,9 +36,36 @@ A host must prepare audio exactly as the model was trained on it:
 
 `FrontendParityTest` checks these three steps against the upstream feature extractor.
 
-## Run what exists
+## Materialize a pack
 
-The upstream weights are never in the tree. Download `smart-turn-v3.2-gpu.onnx` from the pinned revision in `blueprint.json` and pass its path:
+Prerequisites: JDK 21+, Docker for the IREE steps, and an Ed25519 key (`openssl genpkey -algorithm ed25519`).
+
+Copy [`profiles/example.cpu-arm64.upstream-v3-2.json`](profiles/example.cpu-arm64.upstream-v3-2.json) (or the Vulkan one), set `target` to one of `cpu-arm64`, `vulkan-arm64`, `cpu-armv7`, `vulkan-armv7`, and run:
+
+```
+./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json -PsigningKeyFile=<ed25519.pem>
+```
+
+It fetches the upstream file at the pinned revision, converts, exports, compiles for the target, takes the module runner for the ABI from the released runtime, and writes `build/cartridge/<id>/`:
+
+| Artifact | Size |
+|---|---|
+| `artifacts/model/smart-turn.vmfb`, weights inside | about 32 MB |
+| `artifacts/runtime/libskainet_iree_module.so` | 0.8 MB (arm64), 0.6 MB (armv7) |
+| `artifacts/other/label-set.json` | `incomplete`, `complete` |
+| `descriptor.json`, `manifest.json` | effective license `MIT AND BSD-2-Clause` |
+
+The materializer stops until the profile carries `measurements.performance` from a run of this pack on your device; it never copies numbers for you:
+
+```json
+"measurements": { "performance": { "latency_p50_ms": 0, "measured_on": "<your device, your run>" } }
+```
+
+The pack has no calibration artifact, so under `classification/v1` it is a plain classifier: the top label, which is `complete` exactly when the probability is above 0.5. The weights are not packed a second time next to the module.
+
+## Work on the recipe without a profile
+
+The upstream weights are never in the tree. With a local copy of `smart-turn-v3.2-gpu.onnx` from the pinned revision:
 
 ```
 ./gradlew :blueprints:classification-smart-turn-iree:convert         -PsmartTurnOnnx=<file>
@@ -66,7 +94,7 @@ The inputs are synthetic (tones, noise, a modulated sweep). No recorded speech a
 
 - **Exact GELU.** Whisper is trained with the exact (erf) GELU. The encoder in SKaiNET-transformers calls `ops.gelu(x)`, whose default is the tanh approximation. With it, the probability differs from upstream by up to 4e-3 near 0.5. The recipe runs and exports the model under `ExactGelu`, a context that forces the exact form, until the encoder asks for it itself.
 - **Weights the exporter left unnamed.** The upstream ONNX keeps PyTorch names for biases, normalization, convolutions and the classifier, but the weight of every `Linear` applied to a sequence is an anonymous `MatMul` operand stored as `[in, out]`. `UpstreamOnnx` finds each through the graph (the `MatMul` its bias is added to; for `k_proj`, which has no bias, the third square `MatMul` on the same input as `q_proj` and `v_proj`) and transposes it.
-- **Model size in the graph.** The export folds 8M weights into the StableHLO text, about 103 MiB. It compiles in about 12 seconds to a 31 MB module. Externalizing the weights (as `asr-whisper-iree` does with `params.irpa`) is an open choice.
+- **Model size in the graph.** The export folds 8M weights into the StableHLO text, about 103 MiB. It compiles in about 12 seconds per target to a module of about 32 MB. Externalizing the weights (as `asr-whisper-iree` does with `params.irpa`) is an open choice.
 - **Batch.** The encoder is built for one window at a time. Training needs a batch dimension in SKaiNET-transformers.
 
 ## Sources and licenses

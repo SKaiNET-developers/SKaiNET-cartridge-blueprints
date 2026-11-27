@@ -4,7 +4,7 @@
   "id": "classification-smart-turn-iree",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "IN PROGRESS: convert and the upstream parity check work; the remaining steps are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, calibrated, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
+  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets; the device binding, calibration, measurement and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
   "descriptor_template": {
     "family": "smart-turn",
     "execution_mode": "native",
@@ -99,19 +99,19 @@
   ],
   "toolchain": {
     "skainet": {
-      "version": "0.65.0",
+      "version": "0.63.0",
       "coordinates": "sk.ainet:skainet-bom",
-      "description": "SKaiNET NN DSL, training DSL and autograd, ONNX reader, StableHLO export. PLACEHOLDER: the release that contains pos_weight, gradient clipping and checkpoints is needed for training."
+      "description": "SKaiNET NN DSL, ONNX reader, StableHLO export: the version this recipe builds with. Training will need a release with pos_weight, gradient clipping and checkpoints."
     },
     "skainet-audio": {
       "version": "0.2.2",
       "coordinates": "sk.ainet.audio:audio-mel",
-      "description": "Log-mel on the host. PLACEHOLDER: audio-nn, audio-train and audio-turn (SKEEP-011) and waveform normalization do not exist in this version."
+      "description": "Log-mel on the host."
     },
     "skainet-transformers": {
       "version": "0.64.2",
       "coordinates": "sk.ainet.transformers:skainet-transformers-inference-whisper",
-      "description": "The Whisper encoder. PLACEHOLDER: the release whose encoder implements AudioEncoder and takes a batch is needed."
+      "description": "The Whisper encoder. Its GELU is the tanh approximation; the recipe forces the exact form (see README)."
     },
     "iree-tools": {
       "version": "3.11.0",
@@ -264,8 +264,8 @@
     {
       "name": "dataset",
       "role": "other",
-      "required": true,
-      "description": "A manifest of labeled 16 kHz mono recordings with columns label (incomplete / complete) and language, split into train, dev and test. Read at build time only; never placed in the pack. Its license enters the effective license of everything trained or calibrated on it. The reference data is pipecat-ai/smart-turn-data-v3.2-train and -test (CC-BY-4.0), rows with language eng or deu, at revision f8c95d284595defb6b88a715c356cbc5c31b7ad1 of the train set."
+      "required": false,
+      "description": "Needed by the trained flavors and by calibrate and measure; flavor upstream-v3-2 packs without it. A manifest of labeled 16 kHz mono recordings with columns label (incomplete / complete) and language, split into train, dev and test. Read at build time only; never placed in the pack. Its license enters the effective license of everything trained or calibrated on it. The reference data is pipecat-ai/smart-turn-data-v3.2-train and -test (CC-BY-4.0), rows with language eng or deu, at revision f8c95d284595defb6b88a715c356cbc5c31b7ad1 of the train set."
     }
   ],
   "steps": [
@@ -291,9 +291,10 @@
         "smart-turn-onnx-files"
       ],
       "produces": [
-        "model-weights"
+        "model-weights",
+        "label-set-json"
       ],
-      "description": "Flavor upstream-v3-2 only. Kotlin (ConvertCli): ONNX initializers -> safetensors under the parameter names of the Kotlin model. Shapes are checked tensor by tensor."
+      "description": "Flavor upstream-v3-2 only. Kotlin (ConvertCli): ONNX initializers -> safetensors under the parameter names of the Kotlin model, shapes checked tensor by tensor; and the label set in output order."
     },
     {
       "id": "features",
@@ -378,7 +379,7 @@
       "produces": [
         "model-mlir"
       ],
-      "description": "Kotlin (ExportCli): the same model definition traced with the weights -> StableHLO, one function classify(mel[1, 80, 800]) -> logits[1, 2]."
+      "description": "Kotlin (ExportCli): the same model definition traced with the weights -> StableHLO, one function classify(mel[1, 80, 800]) -> logits[1, 2], weights folded into the graph."
     },
     {
       "id": "compile",
@@ -410,14 +411,13 @@
       "uses": [
         "runtime-so",
         "model-vmfb",
-        "model-weights",
         "calibration-json",
         "label-set-json"
       ],
       "produces": [
         "pack-dir"
       ],
-      "description": "descriptor.json, manifest.json and artifacts/ laid out as a pack_dir."
+      "description": "descriptor.json, manifest.json and artifacts/ laid out as a pack_dir. The weights are inside the compiled module and are not packed a second time. calibration-json exists for flavors that ran calibrate; without it the pack is a plain classifier (ADR-019)."
     },
     {
       "id": "sign",
@@ -449,25 +449,6 @@
       "flavor": "upstream-v3-2"
     },
     {
-      "from": "model-weights",
-      "role": "weights",
-      "path": "artifacts/weights/smart-turn.safetensors",
-      "derived_from": [
-        "smart-turn-onnx"
-      ],
-      "flavor": "upstream-v3-2"
-    },
-    {
-      "from": "calibration-json",
-      "role": "calibration",
-      "path": "artifacts/calibration/calibration.json",
-      "derived_from": [
-        "smart-turn-onnx",
-        "dataset"
-      ],
-      "flavor": "upstream-v3-2"
-    },
-    {
       "from": "label-set-json",
       "role": "other",
       "path": "artifacts/other/label-set.json",
@@ -478,16 +459,6 @@
       "from": "model-vmfb",
       "role": "model",
       "path": "artifacts/model/smart-turn.vmfb",
-      "derived_from": [
-        "encoder-whisper-tiny",
-        "dataset"
-      ],
-      "flavor": "whisper-tiny-ende"
-    },
-    {
-      "from": "model-weights",
-      "role": "weights",
-      "path": "artifacts/weights/smart-turn.safetensors",
       "derived_from": [
         "encoder-whisper-tiny",
         "dataset"
