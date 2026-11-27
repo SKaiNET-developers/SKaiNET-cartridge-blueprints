@@ -4,7 +4,7 @@
   "id": "classification-smart-turn-iree",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets; the device binding, calibration, measurement and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
+  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets and has an Android API, not yet run on a device; calibration, measurement and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
   "descriptor_template": {
     "family": "smart-turn",
     "execution_mode": "native",

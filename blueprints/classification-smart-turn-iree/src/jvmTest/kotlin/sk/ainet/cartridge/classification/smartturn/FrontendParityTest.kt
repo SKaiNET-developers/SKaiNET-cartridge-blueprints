@@ -1,7 +1,6 @@
 package sk.ainet.cartridge.classification.smartturn
 
 import sk.ainet.cartridge.classification.smartturn.recipe.EagerSmartTurn
-import sk.ainet.cartridge.classification.smartturn.recipe.Frontend
 import sk.ainet.cartridge.classification.smartturn.recipe.SmartTurnConfig
 import sk.ainet.cartridge.classification.smartturn.recipe.SmartTurnModel
 import sk.ainet.cartridge.classification.smartturn.recipe.SmartTurnWeights
@@ -36,7 +35,7 @@ class FrontendParityTest {
     fun `the log-mel matches the upstream feature extractor`() {
         if (golden == null) return println("FrontendParityTest: skipped, no -PsmartTurnGolden=<dir>")
         val expected = floats("mel.f32")
-        val actual = Frontend.features(floats("pcm.f32"))
+        val actual = TurnFrontend.features(floats("pcm.f32"))
         assertEquals(expected.size, actual.size)
         var worst = 0f
         var at = 0
@@ -55,7 +54,7 @@ class FrontendParityTest {
         if (golden == null || onnxFile == null) return println("FrontendParityTest: skipped, needs -PsmartTurnGolden=<dir> and -PsmartTurnOnnx=<file>")
         val expected = File(golden, "probability.txt").readText().trim().toFloat()
         val eager = EagerSmartTurn.of(SmartTurnWeights.fromUpstream(UpstreamOnnx.read(onnxFile), SmartTurnModel(SmartTurnConfig(), DirectCpuExecutionContext())))
-        val actual = TurnLogits.probabilityComplete(eager.logits(Frontend.features(floats("pcm.f32"))))
+        val actual = TurnLogits.probabilityComplete(eager.logits(TurnFrontend.features(floats("pcm.f32"))))
         println("frontend-parity: audio to probability upstream %.6f  skainet %.6f  |diff| %.2e".format(expected, actual, abs(expected - actual)))
         assertTrue(abs(expected - actual) <= PROBABILITY_TOLERANCE, "upstream $expected, here $actual")
     }

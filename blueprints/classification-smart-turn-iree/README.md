@@ -2,7 +2,7 @@
 
 A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn): a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined in the SKaiNET DSL and compiled with IREE.
 
-**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the model is checked against upstream on a development machine. No pack has run on a device yet, and there is no device binding.
+**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the model is checked against upstream on a development machine. The Android API over the pack is written and compiles; no pack has run on a device yet.
 
 | Step | State |
 |---|---|
@@ -14,7 +14,7 @@ A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](
 | `upstream-parity` and `host-parity` verification | pass |
 | `calibrate`, `measure` | not written |
 | `features`, `train` (flavor `whisper-tiny-ende`) | not written |
-| Device binding (`androidMain`) | not written |
+| Kotlin API: front end, pack reader, `TurnDetector` (common); IREE runner (`androidMain`) | written; tested on the host with the eager model in place of the compiled module; not run on a device |
 
 ## What it builds
 
@@ -26,6 +26,21 @@ A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](
 | Output | Two logits `[0, z]`; `sigmoid(z)` is the probability that the turn is complete |
 | Decision | The host's. The module returns logits only. |
 
+## Use a pack from an Android app
+
+No native code of your own: the pack carries the generic IREE module runner, and its Kotlin side comes with this library.
+
+```kotlin
+val pack = SmartTurnCartridge.packFromAssets(context, "smart-turn")   // or PackDir("/path/to/pack_dir")
+val detector = SmartTurnCartridge.open(pack)                          // Vulkan or CPU, as the pack was built
+
+// The current turn so far: 16 kHz mono samples in [-1, 1]. Only the last 8 seconds are used.
+val probability = detector.probabilityComplete(pcm)
+detector.close()
+```
+
+`TurnDetector` returns the probability and nothing else. When to ask (typically when your voice activity detector reports a pause) and what to do with the answer are the host's. Verify the pack's manifest before opening it; `PackDir` only locates files.
+
 ## The front end is part of the contract
 
 A host must prepare audio exactly as the model was trained on it:
@@ -33,6 +48,8 @@ A host must prepare audio exactly as the model was trained on it:
 1. Keep the last 128,000 samples; pad shorter audio with zeros at the front (`TurnWindow.last`).
 2. Normalize the padded window to zero mean and unit variance (`TurnWindow.normalize`). The padding takes part.
 3. Whisper log-mel, 80 bins, 800 frames (SKaiNET-audio `MelSpectrogram` with `MelConfig.whisper(maxFrames = 800)`).
+
+`TurnFrontend.features(pcm)` does all three, and `TurnDetector` calls it; it is the same code the recipe's checks run.
 
 `FrontendParityTest` checks these three steps against the upstream feature extractor.
 

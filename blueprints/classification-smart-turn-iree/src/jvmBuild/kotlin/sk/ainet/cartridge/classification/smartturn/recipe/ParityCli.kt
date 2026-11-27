@@ -1,5 +1,6 @@
 package sk.ainet.cartridge.classification.smartturn.recipe
 
+import sk.ainet.cartridge.classification.smartturn.TurnFrontend
 import sk.ainet.cartridge.classification.smartturn.TurnLogits
 import sk.ainet.cartridge.classification.smartturn.TurnWindow
 import java.io.File
@@ -64,10 +65,10 @@ internal object ParityInputs {
         fun noise(seconds: Float, level: Float) = FloatArray((seconds * rate).toInt()) { (random.nextFloat() * 2 - 1) * level }
         val sweep = FloatArray(6 * rate) { i -> (0.4 * sin(2 * PI * (120.0 + 40.0 * i / rate) * i / rate) * (0.5 + 0.5 * sin(2 * PI * 3.0 * i / rate))).toFloat() }
         return listOf(
-            "tone 2 s, padded" to Frontend.features(tone(2f, 220.0)),
-            "noise 8 s" to Frontend.features(noise(8f, 0.1f)),
-            "modulated sweep 6 s" to Frontend.features(sweep),
-            "tone then noise 10 s" to Frontend.features(tone(7f, 330.0) + noise(3f, 0.02f)),
+            "tone 2 s, padded" to TurnFrontend.features(tone(2f, 220.0)),
+            "noise 8 s" to TurnFrontend.features(noise(8f, 0.1f)),
+            "modulated sweep 6 s" to TurnFrontend.features(sweep),
+            "tone then noise 10 s" to TurnFrontend.features(tone(7f, 330.0) + noise(3f, 0.02f)),
             "random mel" to FloatArray(TurnWindow.MEL_BINS * TurnWindow.MEL_FRAMES) { random.nextFloat() * 2.5f - 1f },
         )
     }

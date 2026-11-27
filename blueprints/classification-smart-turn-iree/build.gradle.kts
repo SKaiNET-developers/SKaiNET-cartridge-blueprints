@@ -1,12 +1,12 @@
 // Blueprint: an end-of-turn detector after pipecat-ai/smart-turn — a Whisper-tiny encoder with attention pooling
 // and a small classifier over the last 8 seconds of speech, compiled with IREE.
 //
-// (1) The cartridge's Kotlin API in commonMain: the window and waveform normalization a host applies before the
-// log-mel, and the reading of the two logits.
+// (1) The cartridge's Kotlin API in commonMain: the front end (window, waveform normalization, log-mel), the pack
+// on disk and the detector over a module runner; in androidMain, that runner on the IREE runtime.
 // (2) The recipe (src/jvmBuild): the model in the SKaiNET DSL and the tools behind blueprint.json's `steps`.
 //
 // State: flavor `upstream-v3-2` materializes (fetch, convert, export, compile, build-runtime, pack, sign).
-// features, train, calibrate, measure and the device binding are not written yet.
+// features, train, calibrate and measure are not written yet.
 //
 //   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 import groovy.json.JsonSlurper
@@ -62,7 +62,6 @@ kotlin {
                 implementation("sk.ainet.core:skainet-io-onnx:$skainetVersion")
                 implementation("pro.streem.pbandk:pbandk-runtime:$pbandkVersion")
                 implementation("sk.ainet.transformers:skainet-transformers-inference-whisper:$transformersVersion")
-                implementation(libs.audio.mel)
                 implementation(libs.kotlinx.io.core)
                 implementation(libs.kotlinx.serialization.json)
             }
@@ -71,6 +70,14 @@ kotlin {
     jvmToolchain(21)
 
     sourceSets {
+        commonMain.dependencies {
+            implementation(libs.kotlinx.serialization.json)
+            api(libs.kotlinx.io.core)
+            api(libs.audio.mel)   // the front end: the same log-mel on the build machine and on the device
+        }
+        androidMain.dependencies {
+            api("sk.ainet.transformers:skainet-transformers-runtime-iree-android:$moduleRuntimeVersion")  // IreeModuleRunner
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }

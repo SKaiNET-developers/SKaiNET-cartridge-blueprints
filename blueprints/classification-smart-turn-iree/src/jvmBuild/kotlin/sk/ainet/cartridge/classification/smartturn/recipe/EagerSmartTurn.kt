@@ -1,8 +1,5 @@
 package sk.ainet.cartridge.classification.smartturn.recipe
 
-import sk.ainet.audio.mel.MelConfig
-import sk.ainet.audio.mel.MelFilterbanks
-import sk.ainet.audio.mel.MelSpectrogram
 import sk.ainet.cartridge.classification.smartturn.TurnWindow
 import sk.ainet.context.DirectCpuExecutionContext
 import sk.ainet.context.ExecutionContext
@@ -12,17 +9,6 @@ import sk.ainet.lang.tensor.ops.TensorOps
 import sk.ainet.lang.types.DType
 import sk.ainet.lang.types.FP32
 import java.io.File
-
-/** The host's front end, as the recipe runs it: window, normalize, Whisper log-mel `[80, 800]` row-major. */
-internal object Frontend {
-    private const val N_FFT = 400
-    private val mel = MelSpectrogram(
-        MelFilterbanks.slaney(TurnWindow.MEL_BINS, N_FFT, TurnWindow.SAMPLE_RATE_HZ),
-        MelConfig.whisper(maxFrames = TurnWindow.MEL_FRAMES),
-    )
-
-    fun features(pcm: FloatArray): FloatArray = mel.logMel(TurnWindow.prepare(pcm)).data
-}
 
 /**
  * [base] with every GELU computed exactly (erf).
