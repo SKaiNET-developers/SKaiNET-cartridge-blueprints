@@ -1,0 +1,26 @@
+{
+  "spec_version": "0.4",
+  "kind": "materialization-profile",
+  "blueprint": {
+    "id": "classification-smart-turn-iree",
+    "version": "0.1.0"
+  },
+  "target": "cpu-arm64",
+  "flavors": [
+    "whisper-tiny-ende"
+  ],
+  "cartridge": {
+    "version": "0.1.0"
+  },
+  "inputs": {
+    "dataset": {
+      "path": "<your data>/dataset.json",
+      "license": "<the license of your recordings>"
+    }
+  },
+  "signing": {
+    "keyid": "my-dev-key",
+    "signer": "<you>",
+    "key_ref": "CARTRIDGE_SIGNING_KEY"
+  }
+}

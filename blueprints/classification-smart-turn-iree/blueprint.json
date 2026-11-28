@@ -4,7 +4,7 @@
   "id": "classification-smart-turn-iree",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets and has an Android API, not yet run on a device; its accuracy is measured on the host (measure step). Calibration and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
+  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets and has an Android API, not yet run on a device; its accuracy is measured on the host (measure step). Flavor whisper-tiny-ende trains a head on the frozen Whisper-tiny encoder (features, train). Calibration is not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
   "descriptor_template": {
     "family": "smart-turn",
     "execution_mode": "native",
@@ -101,7 +101,7 @@
     "skainet": {
       "version": "0.63.0",
       "coordinates": "sk.ainet:skainet-bom",
-      "description": "SKaiNET NN DSL, ONNX reader, StableHLO export: the version this recipe builds with. Training will need a release with pos_weight, gradient clipping and checkpoints."
+      "description": "SKaiNET NN DSL, autograd and training DSL, ONNX reader, StableHLO export: the version this recipe builds with."
     },
     "skainet-audio": {
       "version": "0.2.2",
@@ -307,7 +307,7 @@
       "produces": [
         "features"
       ],
-      "description": "Trained flavors, frozen encoder only. Kotlin (FeaturesCli): every recording through normalize, log-mel and the encoder; the 400 x 384 rows cached in safetensors shards. Resumable."
+      "description": "Flavor whisper-tiny-ende. Kotlin (FeaturesCli): every train and dev recording through the cartridge's front end and the frozen encoder; the 400 x 384 rows cached in safetensors shards of 64 recordings, 0.6 MB per recording. Resumable."
     },
     {
       "id": "train",
@@ -327,15 +327,14 @@
         "freeze_encoder": true,
         "pool_hidden": 256,
         "dropout": 0.1,
-        "learning_rate": 5e-05,
-        "weight_decay": 0.01,
-        "warmup_ratio": 0.2,
-        "schedule": "cosine",
-        "pos_weight": "per batch, clamped to [0.1, 10]",
+        "optimizer": "adam",
+        "learning_rate": 0.001,
         "batch": 32,
-        "epochs": 4
+        "max_epochs": 12,
+        "patience": 3,
+        "loss": "cross entropy over [0, z], the binary cross entropy of z"
       },
-      "description": "Trained flavors. Kotlin (TrainCli) with the SKaiNET-audio training DSL. Values follow the upstream recipe except the batch size."
+      "description": "Flavor whisper-tiny-ende. Kotlin (TrainCli) with the SKaiNET training DSL: attention pooling and the classifier are fitted on the cached rows; the encoder keeps its pinned weights. The epoch with the best dev accuracy is kept. Not the upstream recipe, which fine-tunes the whole encoder: only the head's shape is upstream's."
     },
     {
       "id": "calibrate",
@@ -458,16 +457,6 @@
       "from": "model-vmfb",
       "role": "model",
       "path": "artifacts/model/smart-turn.vmfb",
-      "derived_from": [
-        "encoder-whisper-tiny",
-        "dataset"
-      ],
-      "flavor": "whisper-tiny-ende"
-    },
-    {
-      "from": "calibration-json",
-      "role": "calibration",
-      "path": "artifacts/calibration/calibration.json",
       "derived_from": [
         "encoder-whisper-tiny",
         "dataset"

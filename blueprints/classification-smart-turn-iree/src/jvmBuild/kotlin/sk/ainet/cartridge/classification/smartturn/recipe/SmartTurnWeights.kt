@@ -81,6 +81,36 @@ internal class SmartTurnWeights(val tensors: Map<String, Floats>, val metadata: 
             return SmartTurnWeights(tensors, metadata)
         }
 
+        /**
+         * A pretrained Whisper encoder (a Hugging Face `model.safetensors`, read into [whisper]) with a [head]
+         * fitted here, under the Kotlin model's parameter names.
+         *
+         * The checkpoint holds 1,500 positions for 30 seconds; the model takes the first `audioCtx` of them, as
+         * upstream does for its 8-second window. `k_proj` has no bias in Whisper; zeros are exact.
+         */
+        fun fromWhisper(whisper: SmartTurnWeights, head: Map<String, Floats>, model: SmartTurnModel, metadata: Map<String, String> = emptyMap()): SmartTurnWeights {
+            val encoderNames = mutableSetOf<String>().also { names -> walk(model.encoder) { names += it } }
+            val tensors = model.parameters().associate { p ->
+                val shape = p.value.shape.dimensions
+                val size = shape.fold(1) { a, b -> a * b }
+                val values: FloatArray = when {
+                    p.name !in encoderNames -> (head[p.name] ?: error("the head has no '${p.name}'")).values
+                    p.name.endsWith("k_proj.bias") -> FloatArray(size)
+                    else -> {
+                        val hf = whisperHfNameFor(p.name) ?: error("SKaiNET-transformers has no Hugging Face name for '${p.name}'")
+                        val source = whisper.tensors[hf] ?: whisper.tensors[hf.removePrefix("model.")] ?: error("the Whisper checkpoint has no '$hf'")
+                        if (hf.endsWith("embed_positions.weight") && source.values.size > size) {
+                            require(source.shape.size == 2 && source.shape[1] == shape.last()) { "'$hf': ${source.shape.toList()} does not hold rows of ${shape.last()}" }
+                            source.values.copyOf(size)   // row-major: the first audioCtx positions
+                        } else source.values
+                    }
+                }
+                require(values.size == size) { "'${p.name}': source holds ${values.size} values, the model ${shape.toList()}" }
+                p.name to Floats(shape.copyOf(), values)
+            }
+            return SmartTurnWeights(tensors, metadata)
+        }
+
         private fun walk(module: sk.ainet.lang.nn.Module<FP32, Float>, visit: (String) -> Unit) {
             module.params.forEach { visit(it.name) }
             module.modules.forEach { walk(it, visit) }

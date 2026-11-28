@@ -45,11 +45,7 @@ public fun main(args: Array<String>) {
     val digest = "sha256:" + sha256(manifestFile)
     println("measure: dataset ${manifest.name ?: manifestFile.name}")
     println("measure:   manifest ${manifestFile.path}, $digest")
-    manifest.provenance?.let { p ->
-        println("measure:   source ${p.url} at revision ${p.revision}, ${p.files.size} files")
-        println("measure:   license ${p.license}" + (p.terms?.let { " ($it)" } ?: ""))
-        p.selection?.let { println("measure:   selection: $it") }
-    } ?: println("measure:   the manifest states no provenance")
+    manifest.describe("measure")
     for ((group, n) in entries.groupingBy { "${it.language ?: "-"} / ${it.label}" }.eachCount().toSortedMap()) println("measure:   %-18s %6d".format(group, n))
     if (entries.all { it.synthetic != null }) println("measure:   ${entries.count { it.synthetic == false }} recorded from people, ${entries.count { it.synthetic == true }} synthesized")
     val seconds = entries.mapNotNull { it.seconds }.sorted()
@@ -129,7 +125,7 @@ public fun main(args: Array<String>) {
             put("name", manifest.name ?: manifestFile.name)
             put("manifest_digest", digest)
             put("split", split)
-            manifest.provenance?.let { put("provenance", json.encodeToJsonElement(DatasetManifest.Provenance.serializer(), it)) }
+            if (manifest.provenance.isNotEmpty()) put("provenance", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(DatasetManifest.Provenance.serializer()), manifest.provenance))
             putJsonObject("recordings") {
                 put("total", entries.size)
                 putJsonObject("by_language_and_label") {

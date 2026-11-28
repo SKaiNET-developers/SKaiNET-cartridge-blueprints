@@ -5,8 +5,8 @@
 // on disk and the detector over a module runner; in androidMain, that runner on the IREE runtime.
 // (2) The recipe (src/jvmBuild): the model in the SKaiNET DSL and the tools behind blueprint.json's `steps`.
 //
-// State: flavor `upstream-v3-2` materializes (fetch, convert, export, compile, build-runtime, pack, sign).
-// `measure` runs by name on a dataset. features, train and calibrate are not written yet.
+// State: both flavors go through export, compile, build-runtime, pack and sign; `upstream-v3-2` starts from convert,
+// `whisper-tiny-ende` from features and train. `measure` runs by name on a dataset. calibrate is not written yet.
 //
 //   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 import groovy.json.JsonSlurper
@@ -131,19 +131,26 @@ tasks.withType<Test>().configureEach {
 //   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 // ------------------------------------------------------------------------------------------------------------
 
-/** The flavor this recipe can build today. `whisper-tiny-ende` needs the features and train steps. */
+/** Upstream's weights, converted. */
 val upstreamFlavor = "upstream-v3-2"
 
-val work = layout.buildDirectory.dir("blueprint/work")
-val selected = blueprint.target.map { t ->
-    if (t.flavors != listOf(upstreamFlavor)) {
-        throw GradleException(
-            "The profile must select exactly the flavor \"$upstreamFlavor\"; it selects ${t.flavors}. " +
-                "Flavor \"whisper-tiny-ende\" is declared in blueprint.json, but its features and train steps are not written yet.",
-        )
-    }
-    t
+/** The pinned Whisper-tiny encoder, frozen, with a head trained by this recipe. Needs the `dataset` input. */
+val trainedFlavor = "whisper-tiny-ende"
+
+/** The flavor being built: the profile's, or without a profile `-Pflavor=` (default: the upstream one). */
+@Suppress("UNCHECKED_CAST")
+val flavorId: String = run {
+    val chosen = providers.gradleProperty("profile").orNull?.let { path ->
+        val profile = listOf(file(path), rootProject.file(path)).firstOrNull { it.isFile } ?: throw GradleException("no profile at $path")
+        val flavors = (JsonSlurper().parse(profile) as Map<String, Any?>)["flavors"] as? List<String> ?: emptyList()
+        flavors.singleOrNull() ?: throw GradleException("The profile must select exactly one flavor; it selects $flavors.")
+    } ?: providers.gradleProperty("flavor").getOrElse(upstreamFlavor)
+    if (chosen !in setOf(upstreamFlavor, trainedFlavor)) throw GradleException("Unknown flavor \"$chosen\": $upstreamFlavor or $trainedFlavor.")
+    chosen
 }
+
+val work = layout.buildDirectory.dir("blueprint/work")
+val selected = blueprint.target
 
 /** A step tool of this module's `build` compilation, on JDK 21 with the vector API SKaiNET's CPU backend uses. */
 fun tool(name: String, main: String, extra: org.jetbrains.kotlin.gradle.plugin.KotlinCompilation<*>? = null, configure: JavaExec.() -> Unit) =
@@ -181,16 +188,79 @@ val convert = tool("convert", "recipe.ConvertCliKt") {
 }
 // `map`, not `flatMap`: the provider must carry the task that writes the file.
 val convertedWeights = convert.map { convertDir.get().file("smart-turn.safetensors") }
-val labelSet = convert.map { convertDir.get().file("label-set.json") }
+
+// The `dataset` input: the profile's, or -PsmartTurnDataset=<dataset.json> without a profile.
+val localDataset = providers.gradleProperty("smartTurnDataset")
+val datasetManifest: Provider<RegularFile> =
+    if (localDataset.isPresent) layout.file(localDataset.map { file(it) }) else blueprint.inputFile("dataset")
+
+// The pinned Whisper checkpoint of the trained flavor: fetched, or -PwhisperTiny=<model.safetensors> without a profile.
+val localWhisper = providers.gradleProperty("whisperTiny")
+val whisperWeights: Provider<RegularFile> =
+    if (localWhisper.isPresent) layout.file(localWhisper.map { file(it) })
+    else blueprint.sourceFile("encoder-whisper-tiny", "model.safetensors")
+
+// A step's `params` are read from blueprint.json, so the recipe has one place that states them.
+@Suppress("UNCHECKED_CAST")
+val stepParams: Map<String, Map<String, Any?>> =
+    ((JsonSlurper().parse(file("blueprint.json")) as Map<String, Any?>)["steps"] as List<Map<String, Any?>>)
+        .associate { it["id"] as String to ((it["params"] as? Map<String, Any?>) ?: emptyMap()) }
+fun param(step: String, name: String): String = stepParams.getValue(step)[name]?.toString() ?: throw GradleException("blueprint.json: step $step has no param $name")
+
+// features — every train and dev recording through the frozen encoder, cached. About an hour per 16,000
+// recordings on ten cores; resumable.
+val featuresDir = work.map { it.dir("features/$trainedFlavor") }
+val features = tool("features", "recipe.FeaturesKt") {
+    description = "features: the dataset's train and dev recordings -> frozen encoder rows, in safetensors shards (FeaturesCli)"
+    inputs.file(datasetManifest).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(whisperWeights).withPathSensitivity(PathSensitivity.NONE)
+    outputs.dir(featuresDir)
+    maxHeapSize = "12g"
+    val workers = providers.gradleProperty("featureWorkers")
+    doFirst {
+        args("--manifest", datasetManifest.get().asFile.absolutePath, "--encoder", whisperWeights.get().asFile.absolutePath, "--out", featuresDir.get().asFile.absolutePath)
+        workers.orNull?.let { args("--workers", it) }
+    }
+}
+
+// train — the head on those rows; the encoder stays as pinned.
+val trainDir = work.map { it.dir("train/$trainedFlavor") }
+val train = tool("train", "recipe.TrainCliKt") {
+    description = "train: the pooling and classifier head on the cached rows -> smart-turn.safetensors, label-set.json, train-report.json (TrainCli)"
+    inputs.dir(features.map { featuresDir.get() }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(whisperWeights).withPathSensitivity(PathSensitivity.NONE)
+    inputs.property("params", stepParams.getValue("train").toString())
+    outputs.dir(trainDir)
+    maxHeapSize = "12g"
+    doFirst {
+        args(
+            "--features", featuresDir.get().asFile.absolutePath,
+            "--encoder", whisperWeights.get().asFile.absolutePath,
+            "--out", trainDir.get().asFile.absolutePath,
+            "--seed", param("train", "seed"),
+            "--learning-rate", param("train", "learning_rate"),
+            "--dropout", param("train", "dropout"),
+            "--batch", param("train", "batch"),
+            "--max-epochs", param("train", "max_epochs"),
+            "--patience", param("train", "patience"),
+        )
+    }
+}
+
+// What the rest of the recipe builds from, by flavor.
+val modelWeights: Provider<RegularFile> =
+    if (flavorId == upstreamFlavor) convertedWeights else train.map { trainDir.get().file("smart-turn.safetensors") }
+val labelSet: Provider<RegularFile> =
+    if (flavorId == upstreamFlavor) convert.map { convertDir.get().file("label-set.json") } else train.map { trainDir.get().file("label-set.json") }
 
 // export — the same model definition, traced with the weights -> StableHLO.
-val modelMlir = work.map { it.file("export/$upstreamFlavor/smart-turn.mlir") }
+val modelMlir = work.map { it.file("export/$flavorId/smart-turn.mlir") }
 val export = tool("exportStableHlo", "recipe.ExportCliKt") {
     description = "export: the model with its weights -> smart-turn.mlir, one static StableHLO function (ExportCli)"
-    inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(modelWeights).withPathSensitivity(PathSensitivity.NONE)
     outputs.file(modelMlir)
     maxHeapSize = "8g"
-    doFirst { args("--weights", convertedWeights.get().asFile.absolutePath, "--out", modelMlir.get().asFile.absolutePath) }
+    doFirst { args("--weights", modelWeights.get().asFile.absolutePath, "--out", modelMlir.get().asFile.absolutePath) }
 }
 
 // compile — the graph -> .vmfb for the profile's target.
@@ -201,7 +271,7 @@ val compile = tasks.register<IreeCompileTask>("compile") {
     input.set(export.map { modelMlir.get() })
     backend.set(selected.map { it.param("backend") })
     target.set(selected.map { it.param("iree_target") })
-    output.set(work.zip(selected) { w, t -> w.file("compile/${t.id}/$upstreamFlavor/smart-turn.vmfb") })
+    output.set(work.zip(selected) { w, t -> w.file("compile/${t.id}/$flavorId/smart-turn.vmfb") })
 }
 
 // build-runtime — the generic single-shot module runner for the target ABI, from the released Android runtime (AAR).
@@ -221,31 +291,28 @@ val extractRuntime = tasks.register<Copy>("extractRuntime") {
 }
 
 // measure — the test split of the `dataset` input, once. Run it by name; copy `quality` from the report into your
-// profile. The manifest is the profile's `dataset` input, or -PsmartTurnDataset=<dataset.json> without a profile.
-val localDataset = providers.gradleProperty("smartTurnDataset")
-val datasetManifest: Provider<RegularFile> =
-    if (localDataset.isPresent) layout.file(localDataset.map { file(it) }) else blueprint.inputFile("dataset")
-val qualityReport = layout.buildDirectory.file("blueprint/quality-report.$upstreamFlavor.json")
+// profile.
+val qualityReport = layout.buildDirectory.file("blueprint/quality-report.$flavorId.json")
 tool("measure", "recipe.MeasureCliKt") {
     description = "measure: accuracy, precision, recall and F1 on the test split, overall and per language (MeasureCli)"
-    inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(modelWeights).withPathSensitivity(PathSensitivity.NONE)
     inputs.file(datasetManifest).withPathSensitivity(PathSensitivity.NONE)
     outputs.file(qualityReport)
     val workers = providers.gradleProperty("measureWorkers")
     doFirst {
         args(
-            "--weights", convertedWeights.get().asFile.absolutePath,
+            "--weights", modelWeights.get().asFile.absolutePath,
             "--manifest", datasetManifest.get().asFile.absolutePath,
             "--out", qualityReport.get().asFile.absolutePath,
-            "--predictions", layout.buildDirectory.file("blueprint/predictions.$upstreamFlavor.tsv").get().asFile.absolutePath,
+            "--predictions", layout.buildDirectory.file("blueprint/predictions.$flavorId.tsv").get().asFile.absolutePath,
         )
         workers.orNull?.let { args("--workers", it) }
     }
 }
 
 blueprint.product("runtime-so", extractRuntime.map { work.get().file("runtime/${selected.get().abi}/libskainet_iree_module.so") })
-blueprint.product("model-vmfb", compile.flatMap { it.output }, flavor = upstreamFlavor)
-blueprint.product("label-set-json", labelSet, flavor = upstreamFlavor)
+blueprint.product("model-vmfb", compile.flatMap { it.output }, flavor = flavorId)
+blueprint.product("label-set-json", labelSet, flavor = flavorId)
 
 // ------------------------------------------------------------------------------------------------------------
 // Verification `host-parity`: the compiled function against the eager model, on this machine.
@@ -257,13 +324,13 @@ blueprint.product("label-set-json", labelSet, flavor = upstreamFlavor)
 @Suppress("UNCHECKED_CAST")
 val ireeImage: String = (((JsonSlurper().parse(file("blueprint.json")) as Map<String, Any?>)["toolchain"] as Map<String, Any?>)["iree-tools"] as Map<String, Any?>)["image"] as String
 
-val parityDir = layout.buildDirectory.dir("parity/$upstreamFlavor")
+val parityDir = layout.buildDirectory.dir("parity/$flavorId")
 val parityInputs = tool("parityInputs", "recipe.ParityCliKt") {
     group = "verification"
     description = "parity: log-mels and the eager model's logits for them (ParityCli --mode write)"
-    inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(modelWeights).withPathSensitivity(PathSensitivity.NONE)
     outputs.dir(parityDir.map { it.dir("io") })
-    doFirst { args("--mode", "write", "--weights", convertedWeights.get().asFile.absolutePath, "--dir", parityDir.get().dir("io").asFile.absolutePath) }
+    doFirst { args("--mode", "write", "--weights", modelWeights.get().asFile.absolutePath, "--dir", parityDir.get().dir("io").asFile.absolutePath) }
 }
 val parityCompile = tasks.register<IreeCompileTask>("parityCompile") {
     group = "verification"
@@ -306,7 +373,7 @@ tool("parityHost", "recipe.ParityCliKt") {
 // Needs Docker, and `measure` to have run: its predictions are what the module's logits are compared with.
 // ------------------------------------------------------------------------------------------------------------
 
-val moduleIo = layout.buildDirectory.dir("measure-module/$upstreamFlavor/io")
+val moduleIo = layout.buildDirectory.dir("measure-module/$flavorId/io")
 val measureModuleInputs = tool("measureModuleInputs", "recipe.MeasureCliKt") {
     group = "verification"
     description = "measure: the test split's log-mels as .npy, the compiled module's inputs (MeasureCli --write-inputs)"
@@ -339,12 +406,12 @@ tool("measureModule", "recipe.MeasureCliKt") {
     description = "measure: accuracy of the compiled module on the test split, and its logits against the eager model's"
     dependsOn(measureModuleRun)
     doFirst {
-        val eager = layout.buildDirectory.file("blueprint/predictions.$upstreamFlavor.tsv").get().asFile
+        val eager = layout.buildDirectory.file("blueprint/predictions.$flavorId.tsv").get().asFile
         if (!eager.isFile) throw GradleException("run `measure` first: ${eager.path} holds what the module is compared with")
         args(
             "--manifest", datasetManifest.get().asFile.absolutePath,
             "--module-outputs", moduleIo.get().asFile.absolutePath,
-            "--out", layout.buildDirectory.file("blueprint/quality-report.$upstreamFlavor.module.json").get().asFile.absolutePath,
+            "--out", layout.buildDirectory.file("blueprint/quality-report.$flavorId.module.json").get().asFile.absolutePath,
             "--compare", eager.absolutePath, "--tolerance", "0.001",
         )
     }
@@ -377,10 +444,12 @@ tool("prepareSmartTurnData", "example.PrepareTurnDataCliKt", kotlin.jvm().compil
     val only = providers.gradleProperty("datasetOnly")
     val cache = providers.gradleProperty("datasetCache")
     val languages = providers.gradleProperty("datasetLanguages")
+    val sources = providers.gradleProperty("datasetSources")
     doFirst {
         val dir = file(out.orNull ?: throw GradleException("pass -PdatasetDir=<directory for dataset.json and the WAV files>"))
         args(
-            "--source", file("samples/smart-turn-test.source.json").absolutePath,
+            // -PdatasetSources=test (default), train, or train,test
+            "--source", sources.getOrElse("test").split(',').joinToString(",") { file("samples/smart-turn-${it.trim()}.source.json").absolutePath },
             "--out", dir.absolutePath,
             "--cache", (cache.orNull?.let(::file) ?: dir.resolve(".parquet")).absolutePath,
             "--accept-license", accept.getOrElse("none"),

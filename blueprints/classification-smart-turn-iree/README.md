@@ -2,7 +2,7 @@
 
 A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn): a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined in the SKaiNET DSL and compiled with IREE.
 
-**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the Kotlin model reproduces upstream's published accuracy on the English and German test recordings. The Android API over the pack is written and compiles; no pack has run on a device yet.
+**Status: in progress.** Two flavors build: `upstream-v3-2` (upstream's weights, converted) reproduces upstream's published accuracy on the English and German test recordings, and `whisper-tiny-ende` (a head trained here in Kotlin on a frozen Whisper-tiny encoder) comes within two points of it. The Android API over the pack is written and compiles; no pack has run on a device yet.
 
 | Step | State |
 |---|---|
@@ -14,7 +14,7 @@ A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](
 | `upstream-parity` and `host-parity` verification | pass |
 | `measure`: accuracy on a dataset's test split | works; run on the upstream test set with the eager model and with the compiled module on the host, see below |
 | `calibrate` | not written |
-| `features`, `train` (flavor `whisper-tiny-ende`) | not written |
+| `features`, `train` (flavor `whisper-tiny-ende`) | works; trained on 16,793 English and German recordings, see below |
 | Kotlin API: front end, pack reader, `TurnDetector` (common); IREE runner (`androidMain`) | written; tested on the host with the eager model in place of the compiled module; not run on a device |
 
 ## What it builds
@@ -108,6 +108,19 @@ Without `-PsmartTurnOnnx` the tests that need the file are skipped and say so.
 
 The inputs of these checks are synthetic (tones, noise, a modulated sweep).
 
+## The two flavors
+
+| | `upstream-v3-2` | `whisper-tiny-ende` |
+|---|---|---|
+| Encoder | Whisper-tiny as upstream fine-tuned it | [`openai/whisper-tiny`](https://huggingface.co/openai/whisper-tiny) as published, frozen |
+| Pooling and classifier | upstream's weights | trained by this recipe |
+| Steps | fetch, convert | fetch, features, train |
+| Needs a dataset | no | yes |
+| German test accuracy | 96.60% | 94.93% |
+| English test accuracy | 94.71% | 93.43% |
+
+Everything after the weights is the same for both: export, compile, build-runtime, pack, sign, and the same Kotlin API on the device.
+
 ## Accuracy on recorded speech
 
 Flavor `upstream-v3-2`, the eager Kotlin model on a development machine, on every English and German row of [`pipecat-ai/smart-turn-data-v3.2-test`](https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3.2-test) at revision `dfc179241fee65b0efe81ca37786f41ce26f38ec` (CC-BY-4.0):
@@ -143,7 +156,50 @@ To repeat it:
 
 `jvmTest -PsmartTurnOnnx=<file> -PsmartTurnDataset=<dir>/dataset.json` adds a parity check on 48 of the recordings against onnxruntime.
 
+## Train the head (flavor `whisper-tiny-ende`)
+
+The reference run, on a development machine:
+
+| | |
+|---|---|
+| Training data | English and German rows of the first 20 of the 83 files of [`pipecat-ai/smart-turn-data-v3.2-train`](https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3.2-train) at revision `f8c95d284595defb6b88a715c356cbc5c31b7ad1` (CC-BY-4.0) |
+| Split | 16,793 train (14,169 English, 2,624 German), 1,861 dev: every tenth recording by its id |
+| Encoder | `openai/whisper-tiny` at the pinned revision, first 400 positions, not updated |
+| Trained | attention pooling and classifier, 214,402 values |
+| Settings | Adam, learning rate 1e-3, batch 32, dropout 0.1, seed 20261127, cross entropy over the two logits |
+| Result | epoch 4 of 7 kept: dev accuracy 93.61% (German 95.24%, English 93.32%) |
+| Time | features about 70 minutes on ten cores, training 9 minutes per epoch on one |
+
+On the test set (the table above uses the same 9,142 recordings):
+
+| Language | Recordings | Accuracy | Precision | Recall | Cut off too early | Kept waiting | `upstream-v3-2` |
+|---|---|---|---|---|---|---|---|
+| German | 1,322 | 94.93% | 0.939 | 0.961 | 41 | 26 | 96.60% |
+| English | 7,820 | 93.43% | 0.917 | 0.952 | 331 | 183 | 94.71% |
+| English, recorded from people | 5,367 | 94.09% | 0.926 | 0.957 | 204 | 113 | 95.45% |
+| Both | 9,142 | 93.64% | 0.920 | 0.953 | 372 | 209 | 94.98% |
+
+This is not the upstream recipe. Upstream fine-tunes the whole encoder on all 23 languages; here the encoder stays as OpenAI published it and only the head learns, from about a quarter of the English and German training data. The trained model cuts speakers off more often than upstream's (372 against 262) and keeps them waiting about as often.
+
+Trained weights are not byte-reproducible across machines (ADR-018); a rerun with the same seed and data should land within the `test-accuracy` tolerance of 0.02.
+
+To repeat it, without a profile:
+
+```
+./gradlew :blueprints:classification-smart-turn-iree:prepareSmartTurnData -PdatasetDir=<dir> -PacceptDatasetLicense=CC-BY-4.0 \
+    -PdatasetSources=train,test "-PdatasetOnly=of-00010|train-000[01][0-9]-of-00083"
+./gradlew :blueprints:classification-smart-turn-iree:train   -Pflavor=whisper-tiny-ende -PsmartTurnDataset=<dir>/dataset.json -PwhisperTiny=<model.safetensors>
+./gradlew :blueprints:classification-smart-turn-iree:measure -Pflavor=whisper-tiny-ende -PsmartTurnDataset=<dir>/dataset.json -PwhisperTiny=<model.safetensors>
+```
+
+`train` runs `features` first: every train and dev recording through the cartridge's front end and the frozen encoder, cached as 400 x 384 rows (0.6 MB per recording, 11.5 GB for this run; resumable). `-PdatasetOnly` picks the files; leave it out for all 83 (41 GB to download, about 47 GB of rows for the English and German part). With a profile, copy [`profiles/example.cpu-arm64.whisper-tiny-ende.json`](profiles/example.cpu-arm64.whisper-tiny-ende.json), point its `dataset` input at your manifest and name its license; `materializeCartridge` then runs features and train before export.
+
+`HeadTest` checks the gradients the training relies on against finite differences, for every parameter of the head.
+
 ## Notes for maintainers
+
+- **Layer norm defaults cannot be trained.** A `LayerNormalization` built without initial scale and shift holds read-only placeholders; an optimizer step silently zeroes the scale ([SKaiNET #1597](https://github.com/SKaiNET-developers/SKaiNET/issues/1597)). `TurnHead` passes real tensors.
+- **Two forms of the pooling sum.** One window is a single matrix product, which is what is exported. A batch needs a form without broadcasting for the autograd tape. `HeadTest` holds them to the same result.
 
 - **Exact GELU.** Whisper is trained with the exact (erf) GELU. The encoder in SKaiNET-transformers calls `ops.gelu(x)`, whose default is the tanh approximation. With it, the probability differs from upstream by up to 4e-3 near 0.5. The recipe runs and exports the model under `ExactGelu`, a context that forces the exact form, until the encoder asks for it itself.
 - **Weights the exporter left unnamed.** The upstream ONNX keeps PyTorch names for biases, normalization, convolutions and the classifier, but the weight of every `Linear` applied to a sequence is an anonymous `MatMul` operand stored as `[in, out]`. `UpstreamOnnx` finds each through the graph (the `MatMul` its bias is added to; for `k_proj`, which has no bias, the third square `MatMul` on the same input as `q_proj` and `v_proj`) and transposes it.
@@ -157,7 +213,7 @@ To repeat it:
 | [`pipecat-ai/smart-turn-v3`](https://huggingface.co/pipecat-ai/smart-turn-v3), `smart-turn-v3.2-gpu.onnx` | `f766f81d3cfdf7737ac64aad813d91bbfd56bf93` | BSD-2-Clause | allowed |
 | [`openai/whisper-tiny`](https://huggingface.co/openai/whisper-tiny), `config.json`, `model.safetensors` | `169d4a4341b33bc18d8881c4b69c2e104e1cc0af` | Apache-2.0 | allowed |
 
-The test data (`samples/smart-turn-test.source.json`, CC-BY-4.0) is used to measure only. Nothing derived from it enters a pack.
+The test data (`samples/smart-turn-test.source.json`, CC-BY-4.0) is used to measure only; nothing derived from it enters a pack. The training data (`samples/smart-turn-train.source.json`, CC-BY-4.0) shapes the weights of flavor `whisper-tiny-ende`: a pack of that flavor is derived from it and from `openai/whisper-tiny`, and its effective license says so.
 
 The blueprint is MIT. A pack built from it carries the licenses of what it is derived from.
 

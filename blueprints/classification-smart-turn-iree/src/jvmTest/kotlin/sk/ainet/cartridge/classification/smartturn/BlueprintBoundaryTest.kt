@@ -85,7 +85,12 @@ class BlueprintBoundaryTest {
             assertEquals(bp.text("id"), blueprint.text("id"), file.name)
             assertEquals(bp.text("version"), blueprint.text("version"), file.name)
             assertTrue(profile.text("target") in targets, "${file.name}: unknown target")
-            assertEquals(listOf("upstream-v3-2"), profile.getValue("flavors").jsonArray.map { it.jsonPrimitive.content }, file.name)
+            val flavor = profile.getValue("flavors").jsonArray.map { it.jsonPrimitive.content }.single()
+            assertTrue(flavor in list("flavors").map { it.text("id") }, "${file.name}: unknown flavor $flavor")
+            // A trained flavor is trained on the materializing party's data, named with its license.
+            val dataset = profile["inputs"]?.jsonObject?.get("dataset")?.jsonObject
+            if (flavor == "upstream-v3-2") assertTrue(dataset == null, "${file.name}: the upstream flavor needs no dataset")
+            else assertTrue(dataset != null && "license" in dataset, "${file.name}: flavor $flavor needs the dataset input and its license")
             // Performance is measured on the materializing party's device; an example must not suggest numbers.
             assertTrue("measurements" !in profile, "${file.name}: an example profile carries no measurements")
         }

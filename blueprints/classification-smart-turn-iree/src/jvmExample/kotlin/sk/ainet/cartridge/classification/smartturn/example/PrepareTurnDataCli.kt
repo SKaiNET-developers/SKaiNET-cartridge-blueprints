@@ -29,32 +29,33 @@ internal data class ExampleSource(val name: String, val url: String, val revisio
  * into what the recipe's `dataset` input is: a manifest and 16 kHz mono WAV files. The only code here that knows
  * parquet (DuckDB) and FLAC; nothing of it reaches a cartridge.
  *
- *   --source <samples/smart-turn-test.source.json> --out <dir> --cache <dir> --accept-license <the source's license>
- *   [--languages eng,deu] [--only <regex over file paths>]
+ *   --source <samples/smart-turn-test.source.json>[,<another>] --out <dir> --cache <dir> --accept-license <the sources' license>
+ *   [--languages eng,deu] [--only <regex over file paths>] [--dev-every 10]
  *
  * The data has a license. Nothing is downloaded until `--accept-license` names it exactly: the choice is yours,
  * and it goes into your profile as the `dataset` input's license.
  *
  * A row becomes a recording labeled `complete` when its `endpoint_bool` is true and `incomplete` otherwise, in the
- * split the source file names. `language`, `dataset` and `synthetic` are carried into the manifest as `language`, `source` and `synthetic`.
+ * split the source file names; of a `train` file, every `--dev-every`-th recording (by its id) goes to `dev`. `language`, `dataset` and `synthetic` are carried into the manifest as `language`, `source` and `synthetic`.
  */
 public fun main(args: Array<String>) {
     val a = Args(args)
-    val source = Json { ignoreUnknownKeys = true }.decodeFromString(ExampleSource.serializer(), File(a.required("source")).readText())
+    val sources = a.required("source").split(',').map { Json { ignoreUnknownKeys = true }.decodeFromString(ExampleSource.serializer(), File(it.trim()).readText()) }
+    val devEvery = a.optional("dev-every")?.toInt() ?: 10
     val out = File(a.required("out")).apply { mkdirs() }
     val cache = File(a.required("cache")).apply { mkdirs() }
-    require(a.optional("accept-license") == source.license) {
+    for (source in sources) require(a.optional("accept-license") == source.license) {
         "${source.name} is published under ${source.license} (${source.terms}). Read the terms; if you accept them, " +
             "pass --accept-license ${source.license} (Gradle: -PacceptDatasetLicense=${source.license})."
     }
     val languages = (a.optional("languages") ?: "eng,deu").split(',').map { it.trim() }.filter { it.isNotEmpty() }
     require(languages.all { l -> l.all { it.isLetter() } }) { "--languages takes the dataset's codes, comma-separated: $languages" }
     val only = a.optional("only")?.let(::Regex)
-    val files = source.files.filter { only == null || only.containsMatchIn(it.path) }
-    require(files.isNotEmpty()) { "--only matches none of ${source.files.map { it.path }}" }
+    val taken = sources.associateWith { source -> source.files.filter { only == null || only.containsMatchIn(it.path) } }.filterValues { it.isNotEmpty() }
+    require(taken.isNotEmpty()) { "--only matches no file of ${sources.map { it.name }}" }
 
     val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
-    val local = files.associateWith { f ->
+    val local = taken.flatMap { (source, files) -> files.map { source to it } }.associateWith { (source, f) ->
         val file = File(cache, f.path.substringAfterLast('/'))
         if (!file.isFile || "sha256:" + sha256(file) != f.digest) {
             println("prepare: fetching ${f.path} (${f.size / 1_000_000} MB)")
@@ -72,7 +73,8 @@ public fun main(args: Array<String>) {
     var unverified = 0
     var resampled = 0
     DriverManager.getConnection("jdbc:duckdb:").use { db ->
-        for ((f, file) in local) {
+        for ((sourceAndFile, file) in local) {
+            val (source, f) = sourceAndFile
             val wanted = languages.joinToString(", ") { "'$it'" }
             db.createStatement().use { s ->
                 s.executeQuery("SELECT id, language, endpoint_bool, dataset, audio.bytes, synthetic FROM read_parquet('${file.path}') WHERE language IN ($wanted)").use { r ->
@@ -80,7 +82,9 @@ public fun main(args: Array<String>) {
                         val id = r.getString(1); val language = r.getString(2)
                         val label = if (r.getBoolean(3)) TurnLogits.COMPLETE else TurnLogits.INCOMPLETE
                         val name = id.map { if (it.isLetterOrDigit() || it in "-_.") it else '_' }.joinToString("")
-                        val relative = "wav/${f.split}/$language/$name.wav"
+                        // No speakers are named, so `dev` is every [devEvery]-th training recording by its id.
+                        val split = if (f.split == "train" && Math.floorMod(id.hashCode(), devEvery) == 0) "dev" else f.split
+                        val relative = "wav/$split/$language/$name.wav"
                         check(seen.add(relative)) { "two rows of ${source.name} would be written to $relative" }
                         val wav = File(out, relative)
                         var frames = if (wav.isFile) ((wav.length() - 44) / 2).toInt() else -1   // Wav.write's own layout
@@ -99,28 +103,32 @@ public fun main(args: Array<String>) {
                             Wav.write(wav, pcm, TurnWindow.SAMPLE_RATE_HZ)
                             frames = pcm.size
                         }
-                        entries += DatasetManifest.Entry(relative, label, f.split, language, r.getString(4), frames.toFloat() / TurnWindow.SAMPLE_RATE_HZ, r.getBoolean(6))
+                        entries += DatasetManifest.Entry(relative, label, split, language, r.getString(4), frames.toFloat() / TurnWindow.SAMPLE_RATE_HZ, r.getBoolean(6))
                     }
                 }
             }
-            println("prepare: ${f.path} done, ${entries.size} recordings so far")
+            println("prepare: ${source.name} ${f.path} done, ${entries.size} recordings so far")
         }
     }
     entries.sortBy { it.audio }
     val manifest = File(out, "dataset.json")
+    val revisions = taken.keys.joinToString(", ") { "${it.name} @ ${it.revision.take(8)}" }
     manifest.writeText(Json.encodeToString(DatasetManifest.serializer(), DatasetManifest(
-        name = "${source.name} @ ${source.revision.take(8)}, ${languages.joinToString(" + ")}",
-        provenance = DatasetManifest.Provenance(
-            url = source.url, revision = source.revision, license = source.license, terms = source.terms,
-            selection = "rows with language in ${languages}; label complete when endpoint_bool is true; audio decoded from FLAC to 16 kHz mono 16-bit WAV",
-            preparedBy = "PrepareTurnDataCli (classification-smart-turn-iree)",
-            files = files.map { DatasetManifest.SourceFile(it.path, it.digest) },
-        ),
+        name = "$revisions, ${languages.joinToString(" + ")}",
+        provenance = taken.map { (source, files) ->
+            DatasetManifest.Provenance(
+                name = source.name, url = source.url, revision = source.revision, license = source.license, terms = source.terms,
+                selection = "${files.size} of ${source.files.size} files; rows with language in ${languages}; label complete when endpoint_bool is true; " +
+                    "audio decoded from FLAC to 16 kHz mono 16-bit WAV" + (if (files.any { it.split == "train" }) "; every ${devEvery}th training recording by id is dev" else ""),
+                preparedBy = "PrepareTurnDataCli (classification-smart-turn-iree)",
+                files = files.map { DatasetManifest.SourceFile(it.path, it.digest) },
+            )
+        },
         entries = entries,
     )) + "\n")
     println("prepare: ${manifest.path}: " + entries.groupingBy { "${it.split}/${it.language}/${it.label}" }.eachCount().toSortedMap())
     if (resampled > 0) println("prepare: $resampled recordings were not 16 kHz 16-bit mono and were converted")
     if (unverified > 0) println("prepare: $unverified recordings carry no MD5 and could not be verified after decoding")
     println("prepare: %.1f hours of audio".format(entries.sumOf { (it.seconds ?: 0f).toDouble() } / 3600))
-    println("prepare: source ${source.url} at revision ${source.revision}, license ${source.license} (${source.terms})")
+    for (source in taken.keys) println("prepare: source ${source.url} at revision ${source.revision}, license ${source.license} (${source.terms})")
 }

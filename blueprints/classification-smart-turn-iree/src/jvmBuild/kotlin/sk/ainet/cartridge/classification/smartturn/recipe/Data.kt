@@ -13,10 +13,11 @@ internal val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeD
 
 /** The `dataset` input (schema/dataset-manifest.schema.json). Audio paths are relative to the manifest. */
 @Serializable
-internal data class DatasetManifest(val name: String? = null, val provenance: Provenance? = null, val entries: List<Entry>) {
+internal data class DatasetManifest(val name: String? = null, val provenance: List<Provenance> = emptyList(), val entries: List<Entry>) {
     /** Where the recordings come from and under what terms. Reports and logs repeat it. */
     @Serializable
     data class Provenance(
+        val name: String? = null,
         val url: String,
         val revision: String,
         val license: String,
@@ -33,6 +34,16 @@ internal data class DatasetManifest(val name: String? = null, val provenance: Pr
     data class Entry(val audio: String, val label: String, val split: String, val language: String? = null, val source: String? = null, val seconds: Float? = null, val synthetic: Boolean? = null) {
         /** The index of [label] in the model's output. */
         val target: Int get() = TurnLogits.labels.indexOf(label).also { require(it >= 0) { "$audio: label '$label' is not one of ${TurnLogits.labels}" } }
+    }
+
+    /** Where the data comes from, for a step's log. */
+    fun describe(step: String) {
+        if (provenance.isEmpty()) println("$step:   the manifest states no provenance")
+        for (p in provenance) {
+            println("$step:   source ${p.url} at revision ${p.revision}, ${p.files.size} files")
+            println("$step:   license ${p.license}" + (p.terms?.let { " ($it)" } ?: ""))
+            p.selection?.let { println("$step:   selection: $it") }
+        }
     }
 
     companion object {
