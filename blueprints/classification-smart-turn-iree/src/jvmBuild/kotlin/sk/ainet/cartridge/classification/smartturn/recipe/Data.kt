@@ -13,9 +13,24 @@ internal val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeD
 
 /** The `dataset` input (schema/dataset-manifest.schema.json). Audio paths are relative to the manifest. */
 @Serializable
-internal data class DatasetManifest(val name: String? = null, val entries: List<Entry>) {
+internal data class DatasetManifest(val name: String? = null, val provenance: Provenance? = null, val entries: List<Entry>) {
+    /** Where the recordings come from and under what terms. Reports and logs repeat it. */
     @Serializable
-    data class Entry(val audio: String, val label: String, val split: String, val language: String? = null, val source: String? = null) {
+    data class Provenance(
+        val url: String,
+        val revision: String,
+        val license: String,
+        val terms: String? = null,
+        val selection: String? = null,
+        @kotlinx.serialization.SerialName("prepared_by") val preparedBy: String? = null,
+        val files: List<SourceFile> = emptyList(),
+    )
+
+    @Serializable
+    data class SourceFile(val path: String, val digest: String)
+
+    @Serializable
+    data class Entry(val audio: String, val label: String, val split: String, val language: String? = null, val source: String? = null, val seconds: Float? = null, val synthetic: Boolean? = null) {
         /** The index of [label] in the model's output. */
         val target: Int get() = TurnLogits.labels.indexOf(label).also { require(it >= 0) { "$audio: label '$label' is not one of ${TurnLogits.labels}" } }
     }

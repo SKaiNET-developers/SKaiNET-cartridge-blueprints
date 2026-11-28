@@ -50,6 +50,66 @@
           "source": {
             "type": "string",
             "description": "Optional. Where the recording comes from (a sub-corpus, a speech synthesizer). Reports are broken down by it."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "Optional. Length of the recording."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Optional. True for synthesized speech, false for a recording of a person. Reports are broken down by it."
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Optional. Where the recordings come from and under what terms; reports and logs repeat it.",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "revision",
+        "license"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string",
+          "description": "SPDX identifier."
+        },
+        "terms": {
+          "type": "string"
+        },
+        "selection": {
+          "type": "string",
+          "description": "What was taken from the source and how it was converted."
+        },
+        "prepared_by": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "digest"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
           }
         }
       }

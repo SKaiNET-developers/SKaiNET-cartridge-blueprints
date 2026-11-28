@@ -12,7 +12,7 @@ A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](
 | `compile`: CPU and Vulkan, arm64-v8a and armeabi-v7a | compiles; not run on a device |
 | `build-runtime`, `pack`, `sign` | works; signature and artifact digests verified with the spec's `verify_manifest.py` |
 | `upstream-parity` and `host-parity` verification | pass |
-| `measure`: accuracy on a dataset's test split | works; run on the upstream test set, see below |
+| `measure`: accuracy on a dataset's test split | works; run on the upstream test set with the eager model and with the compiled module on the host, see below |
 | `calibrate` | not written |
 | `features`, `train` (flavor `whisper-tiny-ende`) | not written |
 | Kotlin API: front end, pack reader, `TurnDetector` (common); IREE runner (`androidMain`) | written; tested on the host with the eager model in place of the compiled module; not run on a device |
@@ -122,9 +122,11 @@ Flavor `upstream-v3-2`, the eager Kotlin model on a development machine, on ever
 
 Recording by recording, against upstream's own preprocessing and onnxruntime on the same 9,142 files: the largest difference in the probability is 2.2e-5, and the top class never differs.
 
-Most of this test set is synthesized speech. On its two human-recorded English and German parts the accuracy is 97.0% (`human_5`, 402 recordings) and 90.0% (`human_convcollector_1`, 90 recordings); the report lists every part under `by_source`.
+By origin, as the dataset marks each row: the 5,367 English recordings of people score 95.45%, the 2,453 synthesized English ones 93.07%. All 1,322 German recordings are synthesized speech, so the German figure says nothing about recorded German. The report lists every part of the test set under `by_source` and both origins under `by_origin`.
 
-What this does not cover: the compiled module on a device (only the eager model was run on the full set; the compiled module agrees with it on five inputs), and audio from a real microphone in a real conversation.
+The compiled module gives the same result. Built by IREE for the host CPU and run on the same 9,142 recordings, its logits differ from the eager model's by at most 5.5e-5 and its top class never differs, so its accuracy is the table above.
+
+What this does not cover: a device (the arm64 and Vulkan modules are compiled but have not run), recorded German speech, and audio from a real microphone in a real conversation.
 
 To repeat it:
 
@@ -135,7 +137,9 @@ To repeat it:
 
 `prepareSmartTurnData` is not a recipe step. It downloads the ten pinned parquet files (4.8 GB, digest-verified), keeps the rows with language `eng` or `deu` (`-PdatasetLanguages=` chooses others), decodes their FLAC audio and writes `dataset.json` with 16 kHz WAV files (2.4 GB). Every decoded recording is checked against the MD5 its FLAC stream carries. The manifest format is [`schema/dataset-manifest.schema.json`](schema/dataset-manifest.schema.json); any data in that form works.
 
-`measure` writes `build/blueprint/quality-report.upstream-v3-2.json` and, next to it, the logits of every recording. With a profile it reads the profile's `dataset` input instead of `-PsmartTurnDataset`. Copy the report's `quality` into your profile's `measurements.quality`. The eager model is slow: the full set took about 45 minutes with six workers (`-PmeasureWorkers=`) on a 12-core machine.
+`measure` writes `build/blueprint/quality-report.upstream-v3-2.json` and, next to it, the logits of every recording. Its log and the report's `dataset` section state what was measured on: the manifest's digest, the source, revision, license and pinned files, the recordings per language and label, how many are recorded and how many synthesized, and the hours and lengths of the audio. With a profile it reads the profile's `dataset` input instead of `-PsmartTurnDataset`. Copy the report's `quality` into your profile's `measurements.quality`. The eager model is slow: the full set took about 45 minutes with six workers (`-PmeasureWorkers=`) on a 12-core machine.
+
+`measureModule` with the same two properties repeats the measurement on the compiled module (needs Docker and a finished `measure`): it writes every recording's log-mel, calls `iree-run-module` once per recording, and fails if a logit differs from the eager model's by more than 1e-3 or a top class differs. It took two and a half hours with ten parallel calls.
 
 `jvmTest -PsmartTurnOnnx=<file> -PsmartTurnDataset=<dir>/dataset.json` adds a parity check on 48 of the recordings against onnxruntime.
 

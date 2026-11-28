@@ -36,7 +36,7 @@ internal data class ExampleSource(val name: String, val url: String, val revisio
  * and it goes into your profile as the `dataset` input's license.
  *
  * A row becomes a recording labeled `complete` when its `endpoint_bool` is true and `incomplete` otherwise, in the
- * split the source file names. `language` and `dataset` are carried into the manifest as `language` and `source`.
+ * split the source file names. `language`, `dataset` and `synthetic` are carried into the manifest as `language`, `source` and `synthetic`.
  */
 public fun main(args: Array<String>) {
     val a = Args(args)
@@ -75,7 +75,7 @@ public fun main(args: Array<String>) {
         for ((f, file) in local) {
             val wanted = languages.joinToString(", ") { "'$it'" }
             db.createStatement().use { s ->
-                s.executeQuery("SELECT id, language, endpoint_bool, dataset, audio.bytes FROM read_parquet('${file.path}') WHERE language IN ($wanted)").use { r ->
+                s.executeQuery("SELECT id, language, endpoint_bool, dataset, audio.bytes, synthetic FROM read_parquet('${file.path}') WHERE language IN ($wanted)").use { r ->
                     while (r.next()) {
                         val id = r.getString(1); val language = r.getString(2)
                         val label = if (r.getBoolean(3)) TurnLogits.COMPLETE else TurnLogits.INCOMPLETE
@@ -83,7 +83,8 @@ public fun main(args: Array<String>) {
                         val relative = "wav/${f.split}/$language/$name.wav"
                         check(seen.add(relative)) { "two rows of ${source.name} would be written to $relative" }
                         val wav = File(out, relative)
-                        if (!wav.isFile) {
+                        var frames = if (wav.isFile) ((wav.length() - 44) / 2).toInt() else -1   // Wav.write's own layout
+                        if (frames < 0) {
                             val blob = r.getBlob(5)
                             val audio = Flac.decode(blob.getBytes(1, blob.length().toInt()), "$id in ${f.path}")
                             if (!audio.verified) unverified++
@@ -96,8 +97,9 @@ public fun main(args: Array<String>) {
                             }
                             wav.parentFile.mkdirs()
                             Wav.write(wav, pcm, TurnWindow.SAMPLE_RATE_HZ)
+                            frames = pcm.size
                         }
-                        entries += DatasetManifest.Entry(relative, label, f.split, language, r.getString(4))
+                        entries += DatasetManifest.Entry(relative, label, f.split, language, r.getString(4), frames.toFloat() / TurnWindow.SAMPLE_RATE_HZ, r.getBoolean(6))
                     }
                 }
             }
@@ -106,9 +108,19 @@ public fun main(args: Array<String>) {
     }
     entries.sortBy { it.audio }
     val manifest = File(out, "dataset.json")
-    manifest.writeText(Json.encodeToString(DatasetManifest.serializer(), DatasetManifest("${source.name} @ ${source.revision.take(8)}, ${languages.joinToString(" + ")}", entries)) + "\n")
+    manifest.writeText(Json.encodeToString(DatasetManifest.serializer(), DatasetManifest(
+        name = "${source.name} @ ${source.revision.take(8)}, ${languages.joinToString(" + ")}",
+        provenance = DatasetManifest.Provenance(
+            url = source.url, revision = source.revision, license = source.license, terms = source.terms,
+            selection = "rows with language in ${languages}; label complete when endpoint_bool is true; audio decoded from FLAC to 16 kHz mono 16-bit WAV",
+            preparedBy = "PrepareTurnDataCli (classification-smart-turn-iree)",
+            files = files.map { DatasetManifest.SourceFile(it.path, it.digest) },
+        ),
+        entries = entries,
+    )) + "\n")
     println("prepare: ${manifest.path}: " + entries.groupingBy { "${it.split}/${it.language}/${it.label}" }.eachCount().toSortedMap())
     if (resampled > 0) println("prepare: $resampled recordings were not 16 kHz 16-bit mono and were converted")
     if (unverified > 0) println("prepare: $unverified recordings carry no MD5 and could not be verified after decoding")
-    println("prepare: license ${source.license}")
+    println("prepare: %.1f hours of audio".format(entries.sumOf { (it.seconds ?: 0f).toDouble() } / 3600))
+    println("prepare: source ${source.url} at revision ${source.revision}, license ${source.license} (${source.terms})")
 }

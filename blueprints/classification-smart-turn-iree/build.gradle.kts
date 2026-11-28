@@ -298,6 +298,58 @@ tool("parityHost", "recipe.ParityCliKt") {
     doFirst { args("--mode", "compare", "--dir", parityDir.get().dir("io").asFile.absolutePath, "--tolerance", "0.001") }
 }
 
+// ------------------------------------------------------------------------------------------------------------
+// The measurement again, on the compiled module: every test recording through the host build of the model.
+//
+//   ./gradlew :blueprints:classification-smart-turn-iree:measureModule -PsmartTurnOnnx=<file> -PsmartTurnDataset=<dataset.json>
+//
+// Needs Docker, and `measure` to have run: its predictions are what the module's logits are compared with.
+// ------------------------------------------------------------------------------------------------------------
+
+val moduleIo = layout.buildDirectory.dir("measure-module/$upstreamFlavor/io")
+val measureModuleInputs = tool("measureModuleInputs", "recipe.MeasureCliKt") {
+    group = "verification"
+    description = "measure: the test split's log-mels as .npy, the compiled module's inputs (MeasureCli --write-inputs)"
+    inputs.file(datasetManifest).withPathSensitivity(PathSensitivity.NONE)
+    outputs.dir(moduleIo)
+    doFirst { args("--manifest", datasetManifest.get().asFile.absolutePath, "--write-inputs", moduleIo.get().asFile.absolutePath) }
+}
+val measureModuleRun = tasks.register<Exec>("measureModuleRun") {
+    group = "verification"
+    description = "measure: iree-run-module on the host build of the model, one call per test recording"
+    dependsOn(measureModuleInputs)
+    val vmfb = parityCompile.flatMap { it.output }
+    inputs.file(vmfb).withPathSensitivity(PathSensitivity.NONE)
+    val jobs = providers.gradleProperty("measureWorkers").orElse((Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1).toString())
+    doFirst {
+        val io = moduleIo.get().asFile
+        val uid = runCatching { Files.getAttribute(io.toPath(), "unix:uid").toString() }.getOrNull()
+        commandLine(buildList {
+            addAll(listOf("docker", "run", "--rm"))
+            if (uid != null) addAll(listOf("--user", uid))
+            addAll(listOf("-v", "${vmfb.get().asFile.parentFile}:/module:ro", "-v", "$io:/io", ireeImage))
+            // local-sync: one thread per call, the calls in parallel.
+            addAll(listOf("shell", "-c", "set -e; rm -f /io/output-*.npy; ls /io | grep '^input-' | sed 's/^input-//' | xargs -P ${jobs.get()} -I{} " +
+                "iree-run-module --device=local-sync --module=/module/smart-turn.vmfb --function=classify --input=@/io/input-{} --output=@/io/output-{} > /dev/null"))
+        })
+    }
+}
+tool("measureModule", "recipe.MeasureCliKt") {
+    group = "verification"
+    description = "measure: accuracy of the compiled module on the test split, and its logits against the eager model's"
+    dependsOn(measureModuleRun)
+    doFirst {
+        val eager = layout.buildDirectory.file("blueprint/predictions.$upstreamFlavor.tsv").get().asFile
+        if (!eager.isFile) throw GradleException("run `measure` first: ${eager.path} holds what the module is compared with")
+        args(
+            "--manifest", datasetManifest.get().asFile.absolutePath,
+            "--module-outputs", moduleIo.get().asFile.absolutePath,
+            "--out", layout.buildDirectory.file("blueprint/quality-report.$upstreamFlavor.module.json").get().asFile.absolutePath,
+            "--compare", eager.absolutePath, "--tolerance", "0.001",
+        )
+    }
+}
+
 // inventory — what SKaiNET's ONNX reader sees in a file, in a form that can be diffed against another reader.
 tool("onnxInventory", "recipe.OnnxInventoryCliKt") {
     group = "verification"
