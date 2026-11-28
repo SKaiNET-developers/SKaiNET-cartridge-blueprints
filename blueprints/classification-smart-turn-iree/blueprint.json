@@ -4,7 +4,7 @@
   "id": "classification-smart-turn-iree",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets and has an Android API, not yet run on a device; calibration, measurement and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
+  "description": "IN PROGRESS: flavor upstream-v3-2 materializes into a signed pack for the Android targets and has an Android API, not yet run on a device; its accuracy is measured on the host (measure step). Calibration and the trained flavor are not written yet. An end-of-turn detector after pipecat-ai/smart-turn: a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined once in the SKaiNET DSL, trained or converted, and compiled with IREE for Vulkan or CPU. It returns logits for incomplete / complete; the decision is the host's.",
   "descriptor_template": {
     "family": "smart-turn",
     "execution_mode": "native",
@@ -265,7 +265,7 @@
       "name": "dataset",
       "role": "other",
       "required": false,
-      "description": "Needed by the trained flavors and by calibrate and measure; flavor upstream-v3-2 packs without it. A manifest of labeled 16 kHz mono recordings with columns label (incomplete / complete) and language, split into train, dev and test. Read at build time only; never placed in the pack. Its license enters the effective license of everything trained or calibrated on it. The reference data is pipecat-ai/smart-turn-data-v3.2-train and -test (CC-BY-4.0), rows with language eng or deu, at revision f8c95d284595defb6b88a715c356cbc5c31b7ad1 of the train set."
+      "description": "Needed by measure, by calibrate and by the trained flavors; flavor upstream-v3-2 packs without it. A manifest (schema/dataset-manifest.schema.json) of labeled 16 kHz mono WAV recordings: label (incomplete / complete), split (train, dev, test), optionally language and source. Read at build time only; never placed in the pack. Its license enters the effective license of everything trained or calibrated on it. The reference data is pipecat-ai/smart-turn-data-v3.2-train (revision f8c95d284595defb6b88a715c356cbc5c31b7ad1) and -test (revision dfc179241fee65b0efe81ca37786f41ce26f38ec), both CC-BY-4.0, rows with language eng or deu; the example adapter prepareSmartTurnData turns the pinned test files into such a manifest."
     }
   ],
   "steps": [
@@ -361,13 +361,12 @@
       "tool": "skainet",
       "uses": [
         "model-weights",
-        "calibration-json",
         "dataset"
       ],
       "produces": [
-        "measure-report"
+        "quality-report"
       ],
-      "description": "Accuracy, precision, recall and F1 on the test split, overall and per language."
+      "description": "Kotlin (MeasureCli): the test split once, with the weights fixed, through the cartridge's own front end and the eager model. Accuracy, precision, recall and F1 with complete as the positive class, overall, per language and per source; a recording counts as complete when that is the top class. Written as a report; copy its `quality` into the profile's measurements."
     },
     {
       "id": "export",

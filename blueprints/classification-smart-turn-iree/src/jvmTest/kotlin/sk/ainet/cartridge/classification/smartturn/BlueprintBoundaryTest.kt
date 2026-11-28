@@ -100,4 +100,22 @@ class BlueprintBoundaryTest {
         }
         assertEquals(1, outputs.count { it.text("role") == "runtime" })
     }
+
+    @Test
+    fun `example data is pinned by revision and digest, and its license is one the blueprint names`() {
+        val sources = File(dir, "samples").listFiles { f -> f.name.endsWith(".source.json") }!!.toList()
+        assertTrue(sources.isNotEmpty(), "samples/ holds no data source")
+        val dataset = list("inputs").single { it.text("name") == "dataset" }.text("description")
+        for (file in sources) {
+            val source = Json.parseToJsonElement(file.readText()).jsonObject
+            assertTrue(Regex("[0-9a-f]{40}").matches(source.text("revision")), "${file.name}: revision is not a commit")
+            assertTrue(source.text("license") in dataset, "${file.name}: license ${source.text("license")} is not what the dataset input describes")
+            val files = source.getValue("files").jsonArray.map { it.jsonObject }
+            assertTrue(files.isNotEmpty())
+            for (f in files) {
+                assertTrue(Regex("sha256:[0-9a-f]{64}").matches(f.text("digest")), "${file.name}: ${f.text("path")} has no SHA-256")
+                assertTrue(f.text("split") in setOf("train", "dev", "test"))
+            }
+        }
+    }
 }

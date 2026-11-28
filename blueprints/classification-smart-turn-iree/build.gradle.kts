@@ -6,7 +6,7 @@
 // (2) The recipe (src/jvmBuild): the model in the SKaiNET DSL and the tools behind blueprint.json's `steps`.
 //
 // State: flavor `upstream-v3-2` materializes (fetch, convert, export, compile, build-runtime, pack, sign).
-// features, train, calibrate and measure are not written yet.
+// `measure` runs by name on a dataset. features, train and calibrate are not written yet.
 //
 //   ./gradlew :blueprints:classification-smart-turn-iree:materializeCartridge -Pprofile=<yours>.json
 import groovy.json.JsonSlurper
@@ -31,6 +31,9 @@ val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getO
 
 /** The protobuf runtime SKaiNET's ONNX reader is generated against; it is not on that module's API. */
 val pbandkVersion = "0.16.0"
+
+/** The example's data adapter only (src/jvmExample): parquet through DuckDB. Never on the recipe's classpath. */
+val duckdbVersion = "2.0.0.1"
 
 /** The reference the `upstream-parity` check compares with. Test classpath only. */
 val onnxRuntimeVersion = "1.20.0"
@@ -63,6 +66,16 @@ kotlin {
                 implementation("pro.streem.pbandk:pbandk-runtime:$pbandkVersion")
                 implementation("sk.ainet.transformers:skainet-transformers-inference-whisper:$transformersVersion")
                 implementation(libs.kotlinx.io.core)
+                implementation(libs.kotlinx.serialization.json)
+            }
+        }
+        // The example's data adapter (PrepareTurnDataCli): its own compilation, so parquet, FLAC and DuckDB stay
+        // out of the recipe and out of the library.
+        val build by compilations.getting
+        compilations.create("example") {
+            associateWith(build)
+            defaultSourceSet.dependencies {
+                implementation("org.duckdb:duckdb_jdbc:$duckdbVersion")
                 implementation(libs.kotlinx.serialization.json)
             }
         }
@@ -105,6 +118,8 @@ tasks.withType<Test>().configureEach {
     providers.gradleProperty("smartTurnOnnx").orNull?.let { systemProperty("smartturn.onnx", it) }
     // Reference audio and features for the front-end check, written by the reference script: -PsmartTurnGolden=<dir>
     providers.gradleProperty("smartTurnGolden").orNull?.let { systemProperty("smartturn.golden", it) }
+    // Real recordings for the upstream-parity check: -PsmartTurnDataset=<dataset.json> (see "Measure" in the README)
+    providers.gradleProperty("smartTurnDataset").orNull?.let { systemProperty("smartturn.dataset", it) }
     jvmArgs("--enable-preview", "--add-modules", "jdk.incubator.vector")
     maxHeapSize = "4g"
     testLogging { showStandardStreams = true }
@@ -131,10 +146,11 @@ val selected = blueprint.target.map { t ->
 }
 
 /** A step tool of this module's `build` compilation, on JDK 21 with the vector API SKaiNET's CPU backend uses. */
-fun tool(name: String, main: String, configure: JavaExec.() -> Unit) =
+fun tool(name: String, main: String, extra: org.jetbrains.kotlin.gradle.plugin.KotlinCompilation<*>? = null, configure: JavaExec.() -> Unit) =
     tasks.register<JavaExec>(name) {
         group = "cartridge blueprint steps"
         classpath = files(buildCompilation.output.allOutputs, buildCompilation.runtimeDependencyFiles)
+        if (extra != null) classpath += files(extra.output.allOutputs, extra.runtimeDependencyFiles)
         mainClass.set("sk.ainet.cartridge.classification.smartturn.$main")
         javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
         jvmArgs("--enable-preview", "--add-modules", "jdk.incubator.vector")
@@ -204,6 +220,29 @@ val extractRuntime = tasks.register<Copy>("extractRuntime") {
     into(work.zip(selected) { w, t -> w.dir("runtime/${t.abi}") })
 }
 
+// measure — the test split of the `dataset` input, once. Run it by name; copy `quality` from the report into your
+// profile. The manifest is the profile's `dataset` input, or -PsmartTurnDataset=<dataset.json> without a profile.
+val localDataset = providers.gradleProperty("smartTurnDataset")
+val datasetManifest: Provider<RegularFile> =
+    if (localDataset.isPresent) layout.file(localDataset.map { file(it) }) else blueprint.inputFile("dataset")
+val qualityReport = layout.buildDirectory.file("blueprint/quality-report.$upstreamFlavor.json")
+tool("measure", "recipe.MeasureCliKt") {
+    description = "measure: accuracy, precision, recall and F1 on the test split, overall and per language (MeasureCli)"
+    inputs.file(convertedWeights).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(datasetManifest).withPathSensitivity(PathSensitivity.NONE)
+    outputs.file(qualityReport)
+    val workers = providers.gradleProperty("measureWorkers")
+    doFirst {
+        args(
+            "--weights", convertedWeights.get().asFile.absolutePath,
+            "--manifest", datasetManifest.get().asFile.absolutePath,
+            "--out", qualityReport.get().asFile.absolutePath,
+            "--predictions", layout.buildDirectory.file("blueprint/predictions.$upstreamFlavor.tsv").get().asFile.absolutePath,
+        )
+        workers.orNull?.let { args("--workers", it) }
+    }
+}
+
 blueprint.product("runtime-so", extractRuntime.map { work.get().file("runtime/${selected.get().abi}/libskainet_iree_module.so") })
 blueprint.product("model-vmfb", compile.flatMap { it.output }, flavor = upstreamFlavor)
 blueprint.product("label-set-json", labelSet, flavor = upstreamFlavor)
@@ -267,5 +306,34 @@ tool("onnxInventory", "recipe.OnnxInventoryCliKt") {
         val onnx = localOnnx.orNull ?: throw GradleException("pass -PsmartTurnOnnx=/path/to/model.onnx")
         args("--onnx", onnx)
         providers.gradleProperty("inventoryOut").orNull?.let { args("--out", it) }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------
+// Not a recipe step: the example's data adapter. Upstream's smart-turn data (parquet, FLAC) -> a dataset manifest
+// and 16 kHz WAV files.
+//
+//   ./gradlew :blueprints:classification-smart-turn-iree:prepareSmartTurnData \
+//       -PdatasetDir=<where the manifest and WAVs go> -PacceptDatasetLicense=CC-BY-4.0
+// ------------------------------------------------------------------------------------------------------------
+
+tool("prepareSmartTurnData", "example.PrepareTurnDataCliKt", kotlin.jvm().compilations.getByName("example")) {
+    group = "cartridge blueprint example"
+    description = "example data: the pinned smart-turn test parquet files, English and German rows -> dataset.json + 16 kHz WAV (DuckDB)"
+    val out = providers.gradleProperty("datasetDir")
+    val accept = providers.gradleProperty("acceptDatasetLicense")
+    val only = providers.gradleProperty("datasetOnly")
+    val cache = providers.gradleProperty("datasetCache")
+    val languages = providers.gradleProperty("datasetLanguages")
+    doFirst {
+        val dir = file(out.orNull ?: throw GradleException("pass -PdatasetDir=<directory for dataset.json and the WAV files>"))
+        args(
+            "--source", file("samples/smart-turn-test.source.json").absolutePath,
+            "--out", dir.absolutePath,
+            "--cache", (cache.orNull?.let(::file) ?: dir.resolve(".parquet")).absolutePath,
+            "--accept-license", accept.getOrElse("none"),
+        )
+        only.orNull?.let { args("--only", it) }
+        languages.orNull?.let { args("--languages", it) }
     }
 }

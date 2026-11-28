@@ -1,0 +1,114 @@
+package sk.ainet.cartridge.classification.smartturn.example
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import sk.ainet.audio.core.Resampler
+import sk.ainet.cartridge.classification.smartturn.TurnLogits
+import sk.ainet.cartridge.classification.smartturn.TurnWindow
+import sk.ainet.cartridge.classification.smartturn.recipe.Args
+import sk.ainet.cartridge.classification.smartturn.recipe.DatasetManifest
+import sk.ainet.cartridge.classification.smartturn.recipe.Wav
+import sk.ainet.cartridge.classification.smartturn.recipe.sha256
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.sql.DriverManager
+import kotlin.math.roundToInt
+
+/** `samples/<name>.source.json`: where the example data is published, pinned. */
+@Serializable
+internal data class ExampleSource(val name: String, val url: String, val revision: String, val license: String, val terms: String, val files: List<SourceFile>) {
+    @Serializable
+    data class SourceFile(val path: String, val digest: String, val size: Long, val split: String)
+}
+
+/**
+ * Not a recipe step: the example's data adapter. Turns the parquet files upstream publishes its smart-turn data in
+ * into what the recipe's `dataset` input is: a manifest and 16 kHz mono WAV files. The only code here that knows
+ * parquet (DuckDB) and FLAC; nothing of it reaches a cartridge.
+ *
+ *   --source <samples/smart-turn-test.source.json> --out <dir> --cache <dir> --accept-license <the source's license>
+ *   [--languages eng,deu] [--only <regex over file paths>]
+ *
+ * The data has a license. Nothing is downloaded until `--accept-license` names it exactly: the choice is yours,
+ * and it goes into your profile as the `dataset` input's license.
+ *
+ * A row becomes a recording labeled `complete` when its `endpoint_bool` is true and `incomplete` otherwise, in the
+ * split the source file names. `language` and `dataset` are carried into the manifest as `language` and `source`.
+ */
+public fun main(args: Array<String>) {
+    val a = Args(args)
+    val source = Json { ignoreUnknownKeys = true }.decodeFromString(ExampleSource.serializer(), File(a.required("source")).readText())
+    val out = File(a.required("out")).apply { mkdirs() }
+    val cache = File(a.required("cache")).apply { mkdirs() }
+    require(a.optional("accept-license") == source.license) {
+        "${source.name} is published under ${source.license} (${source.terms}). Read the terms; if you accept them, " +
+            "pass --accept-license ${source.license} (Gradle: -PacceptDatasetLicense=${source.license})."
+    }
+    val languages = (a.optional("languages") ?: "eng,deu").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    require(languages.all { l -> l.all { it.isLetter() } }) { "--languages takes the dataset's codes, comma-separated: $languages" }
+    val only = a.optional("only")?.let(::Regex)
+    val files = source.files.filter { only == null || only.containsMatchIn(it.path) }
+    require(files.isNotEmpty()) { "--only matches none of ${source.files.map { it.path }}" }
+
+    val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
+    val local = files.associateWith { f ->
+        val file = File(cache, f.path.substringAfterLast('/'))
+        if (!file.isFile || "sha256:" + sha256(file) != f.digest) {
+            println("prepare: fetching ${f.path} (${f.size / 1_000_000} MB)")
+            val request = HttpRequest.newBuilder(URI("${source.url}/resolve/${source.revision}/${f.path}"))
+            System.getenv("HF_TOKEN")?.let { request.header("Authorization", "Bearer $it") }
+            val response = http.send(request.build(), HttpResponse.BodyHandlers.ofFile(file.toPath()))
+            check(response.statusCode() == 200) { "${f.path}: HTTP ${response.statusCode()}" }
+            check("sha256:" + sha256(file) == f.digest) { "${f.path}: digest mismatch, expected ${f.digest}. The publisher changed a pinned file; do not proceed." }
+        }
+        file
+    }
+
+    val entries = ArrayList<DatasetManifest.Entry>()
+    val seen = HashSet<String>()
+    var unverified = 0
+    var resampled = 0
+    DriverManager.getConnection("jdbc:duckdb:").use { db ->
+        for ((f, file) in local) {
+            val wanted = languages.joinToString(", ") { "'$it'" }
+            db.createStatement().use { s ->
+                s.executeQuery("SELECT id, language, endpoint_bool, dataset, audio.bytes FROM read_parquet('${file.path}') WHERE language IN ($wanted)").use { r ->
+                    while (r.next()) {
+                        val id = r.getString(1); val language = r.getString(2)
+                        val label = if (r.getBoolean(3)) TurnLogits.COMPLETE else TurnLogits.INCOMPLETE
+                        val name = id.map { if (it.isLetterOrDigit() || it in "-_.") it else '_' }.joinToString("")
+                        val relative = "wav/${f.split}/$language/$name.wav"
+                        check(seen.add(relative)) { "two rows of ${source.name} would be written to $relative" }
+                        val wav = File(out, relative)
+                        if (!wav.isFile) {
+                            val blob = r.getBlob(5)
+                            val audio = Flac.decode(blob.getBytes(1, blob.length().toInt()), "$id in ${f.path}")
+                            if (!audio.verified) unverified++
+                            val pcm = if (audio.sampleRate == TurnWindow.SAMPLE_RATE_HZ && audio.bitsPerSample == 16 && audio.channels.size == 1) {
+                                ShortArray(audio.frames) { audio.channels[0][it].toShort() }   // as published, bit for bit
+                            } else {
+                                resampled++
+                                val mono = Resampler.to16k(audio.mono(), audio.sampleRate)
+                                ShortArray(mono.size) { (mono[it] * 32768f).roundToInt().coerceIn(-32768, 32767).toShort() }
+                            }
+                            wav.parentFile.mkdirs()
+                            Wav.write(wav, pcm, TurnWindow.SAMPLE_RATE_HZ)
+                        }
+                        entries += DatasetManifest.Entry(relative, label, f.split, language, r.getString(4))
+                    }
+                }
+            }
+            println("prepare: ${f.path} done, ${entries.size} recordings so far")
+        }
+    }
+    entries.sortBy { it.audio }
+    val manifest = File(out, "dataset.json")
+    manifest.writeText(Json.encodeToString(DatasetManifest.serializer(), DatasetManifest("${source.name} @ ${source.revision.take(8)}, ${languages.joinToString(" + ")}", entries)) + "\n")
+    println("prepare: ${manifest.path}: " + entries.groupingBy { "${it.split}/${it.language}/${it.label}" }.eachCount().toSortedMap())
+    if (resampled > 0) println("prepare: $resampled recordings were not 16 kHz 16-bit mono and were converted")
+    if (unverified > 0) println("prepare: $unverified recordings carry no MD5 and could not be verified after decoding")
+    println("prepare: license ${source.license}")
+}

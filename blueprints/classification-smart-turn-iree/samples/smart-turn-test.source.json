@@ -1,0 +1,69 @@
+{
+  "name": "smart-turn-data-v3.2-test",
+  "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3.2-test",
+  "revision": "dfc179241fee65b0efe81ca37786f41ce26f38ec",
+  "license": "CC-BY-4.0",
+  "terms": "https://creativecommons.org/licenses/by/4.0/",
+  "files": [
+    {
+      "path": "data/train-00000-of-00010.parquet",
+      "digest": "sha256:a87c75806b814ee7379998b6f9dc65a6433c01bfec2875e62c5d1ccd2b37257a",
+      "size": 486502678,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00001-of-00010.parquet",
+      "digest": "sha256:c408bd3b31cc3cb907280fa5d3186f0f5ba08c6beb84532a3828d685b967b7d8",
+      "size": 489429742,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00002-of-00010.parquet",
+      "digest": "sha256:2b50ff3346f8aecc6c4b0b706b593c5b3b174b73ce84c795b515b68e6abb3788",
+      "size": 479920042,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00003-of-00010.parquet",
+      "digest": "sha256:0afd86b7d1cdf03ffb804a00278fb76477d29ef008b71ad1d7a746bb1b25850c",
+      "size": 486565988,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00004-of-00010.parquet",
+      "digest": "sha256:4c600774512010880f72dd86cc8abe5d46df594615e472351bd270cc94e1ff66",
+      "size": 477831330,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00005-of-00010.parquet",
+      "digest": "sha256:b4537a3b96498481b98c5d60b8d84ad05109ae0acbeafc18759b15ff1d0d9335",
+      "size": 495015303,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00006-of-00010.parquet",
+      "digest": "sha256:ef0eb0085b55e05fc5594f035c8011afb78d039e1b3e50c579a96e9295d9acec",
+      "size": 481054312,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00007-of-00010.parquet",
+      "digest": "sha256:eddd1db2f95fff2f08e18ca1fe73fe0c5d9eb8030bea97da2d109297a0158b67",
+      "size": 478266840,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00008-of-00010.parquet",
+      "digest": "sha256:96314dc8bb77515a5d1d02e8cb7c1410da54169d33d6f73ca2f87738ec1269f0",
+      "size": 479859534,
+      "split": "test"
+    },
+    {
+      "path": "data/train-00009-of-00010.parquet",
+      "digest": "sha256:769283c79bea4ae6eebdfe7d09fe481f8a154c53b5e3c29fe2c71d7b55dfc862",
+      "size": 483305860,
+      "split": "test"
+    }
+  ]
+}

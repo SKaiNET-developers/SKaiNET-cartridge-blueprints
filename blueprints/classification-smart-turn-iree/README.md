@@ -2,7 +2,7 @@
 
 A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn): a Whisper-tiny encoder with attention pooling and a small classifier over the last 8 seconds of speech, defined in the SKaiNET DSL and compiled with IREE.
 
-**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the model is checked against upstream on a development machine. The Android API over the pack is written and compiles; no pack has run on a device yet.
+**Status: in progress.** Flavor `upstream-v3-2` materializes into a signed pack for the four Android targets, and the Kotlin model reproduces upstream's published accuracy on the English and German test recordings. The Android API over the pack is written and compiles; no pack has run on a device yet.
 
 | Step | State |
 |---|---|
@@ -12,7 +12,8 @@ A cartridge blueprint for an end-of-turn detector after [pipecat-ai/smart-turn](
 | `compile`: CPU and Vulkan, arm64-v8a and armeabi-v7a | compiles; not run on a device |
 | `build-runtime`, `pack`, `sign` | works; signature and artifact digests verified with the spec's `verify_manifest.py` |
 | `upstream-parity` and `host-parity` verification | pass |
-| `calibrate`, `measure` | not written |
+| `measure`: accuracy on a dataset's test split | works; run on the upstream test set, see below |
+| `calibrate` | not written |
 | `features`, `train` (flavor `whisper-tiny-ende`) | not written |
 | Kotlin API: front end, pack reader, `TurnDetector` (common); IREE runner (`androidMain`) | written; tested on the host with the eager model in place of the compiled module; not run on a device |
 
@@ -105,7 +106,38 @@ Without `-PsmartTurnOnnx` the tests that need the file are skipped and say so.
 | IREE module on the host CPU against the eager model, five inputs, on the logits | largest difference 1.0e-5 | 1e-3 |
 | SKaiNET's ONNX reader against the Python `onnx` package on the upstream file | 110 of 110 facts equal | exact |
 
-The inputs are synthetic (tones, noise, a modulated sweep). No recorded speech and no accuracy on the upstream test set have been measured yet.
+The inputs of these checks are synthetic (tones, noise, a modulated sweep).
+
+## Accuracy on recorded speech
+
+Flavor `upstream-v3-2`, the eager Kotlin model on a development machine, on every English and German row of [`pipecat-ai/smart-turn-data-v3.2-test`](https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3.2-test) at revision `dfc179241fee65b0efe81ca37786f41ce26f38ec` (CC-BY-4.0):
+
+| Language | Recordings | Accuracy | Precision | Recall | Cut off too early | Kept waiting | Upstream's published accuracy |
+|---|---|---|---|---|---|---|---|
+| German | 1,322 | 96.60% | 0.957 | 0.976 | 29 | 16 | 96.60% |
+| English | 7,820 | 94.71% | 0.940 | 0.953 | 233 | 181 | 94.71% |
+| Both | 9,142 | 94.98% | 0.943 | 0.956 | 262 | 197 | |
+
+"Cut off too early" counts recordings labeled incomplete that the model calls complete; "kept waiting" the opposite. The published figures are from upstream's [benchmark of the same file](https://huggingface.co/pipecat-ai/smart-turn-v3/blob/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/benchmarks/smart-turn-v3.2-gpu.md).
+
+Recording by recording, against upstream's own preprocessing and onnxruntime on the same 9,142 files: the largest difference in the probability is 2.2e-5, and the top class never differs.
+
+Most of this test set is synthesized speech. On its two human-recorded English and German parts the accuracy is 97.0% (`human_5`, 402 recordings) and 90.0% (`human_convcollector_1`, 90 recordings); the report lists every part under `by_source`.
+
+What this does not cover: the compiled module on a device (only the eager model was run on the full set; the compiled module agrees with it on five inputs), and audio from a real microphone in a real conversation.
+
+To repeat it:
+
+```
+./gradlew :blueprints:classification-smart-turn-iree:prepareSmartTurnData -PdatasetDir=<dir> -PacceptDatasetLicense=CC-BY-4.0
+./gradlew :blueprints:classification-smart-turn-iree:measure -PsmartTurnOnnx=<file> -PsmartTurnDataset=<dir>/dataset.json
+```
+
+`prepareSmartTurnData` is not a recipe step. It downloads the ten pinned parquet files (4.8 GB, digest-verified), keeps the rows with language `eng` or `deu` (`-PdatasetLanguages=` chooses others), decodes their FLAC audio and writes `dataset.json` with 16 kHz WAV files (2.4 GB). Every decoded recording is checked against the MD5 its FLAC stream carries. The manifest format is [`schema/dataset-manifest.schema.json`](schema/dataset-manifest.schema.json); any data in that form works.
+
+`measure` writes `build/blueprint/quality-report.upstream-v3-2.json` and, next to it, the logits of every recording. With a profile it reads the profile's `dataset` input instead of `-PsmartTurnDataset`. Copy the report's `quality` into your profile's `measurements.quality`. The eager model is slow: the full set took about 45 minutes with six workers (`-PmeasureWorkers=`) on a 12-core machine.
+
+`jvmTest -PsmartTurnOnnx=<file> -PsmartTurnDataset=<dir>/dataset.json` adds a parity check on 48 of the recordings against onnxruntime.
 
 ## Notes for maintainers
 
@@ -120,6 +152,8 @@ The inputs are synthetic (tones, noise, a modulated sweep). No recorded speech a
 |---|---|---|---|
 | [`pipecat-ai/smart-turn-v3`](https://huggingface.co/pipecat-ai/smart-turn-v3), `smart-turn-v3.2-gpu.onnx` | `f766f81d3cfdf7737ac64aad813d91bbfd56bf93` | BSD-2-Clause | allowed |
 | [`openai/whisper-tiny`](https://huggingface.co/openai/whisper-tiny), `config.json`, `model.safetensors` | `169d4a4341b33bc18d8881c4b69c2e104e1cc0af` | Apache-2.0 | allowed |
+
+The test data (`samples/smart-turn-test.source.json`, CC-BY-4.0) is used to measure only. Nothing derived from it enters a pack.
 
 The blueprint is MIT. A pack built from it carries the licenses of what it is derived from.
 
