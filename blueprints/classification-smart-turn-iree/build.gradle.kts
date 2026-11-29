@@ -207,9 +207,14 @@ val stepParams: Map<String, Map<String, Any?>> =
         .associate { it["id"] as String to ((it["params"] as? Map<String, Any?>) ?: emptyMap()) }
 fun param(step: String, name: String): String = stepParams.getValue(step)[name]?.toString() ?: throw GradleException("blueprint.json: step $step has no param $name")
 
-// features — every train and dev recording through the frozen encoder, cached. About an hour per 16,000
-// recordings on ten cores; resumable.
-val featuresDir = work.map { it.dir("features/$trainedFlavor") }
+// How many of the encoder's last layers train with the head: blueprint.json's `unfreeze_last`, or for an
+// experiment -PunfreezeLast=<k>. 0 trains the head alone on the whole encoder's rows.
+val unfreezeLast: Int = providers.gradleProperty("unfreezeLast").getOrElse(param("train", "unfreeze_last")).toInt()
+val splitSuffix = if (unfreezeLast == 0) "" else "-unfrozen$unfreezeLast"
+
+// features — every train and dev recording through the frozen part of the encoder, cached. About an hour per
+// 16,000 recordings on ten cores; resumable.
+val featuresDir = work.map { it.dir("features/$trainedFlavor$splitSuffix") }
 val features = tool("features", "recipe.FeaturesKt") {
     description = "features: the dataset's train and dev recordings -> frozen encoder rows, in safetensors shards (FeaturesCli)"
     inputs.file(datasetManifest).withPathSensitivity(PathSensitivity.NONE)
@@ -219,17 +224,26 @@ val features = tool("features", "recipe.FeaturesKt") {
     val workers = providers.gradleProperty("featureWorkers")
     doFirst {
         args("--manifest", datasetManifest.get().asFile.absolutePath, "--encoder", whisperWeights.get().asFile.absolutePath, "--out", featuresDir.get().asFile.absolutePath)
+        args("--unfreeze-last", unfreezeLast.toString())
         workers.orNull?.let { args("--workers", it) }
     }
 }
 
 // train — the head on those rows; the encoder stays as pinned.
-val trainDir = work.map { it.dir("train/$trainedFlavor") }
+val trainDir = work.map { it.dir("train/$trainedFlavor$splitSuffix") }
 val train = tool("train", "recipe.TrainCliKt") {
     description = "train: the pooling and classifier head on the cached rows -> smart-turn.safetensors, label-set.json, train-report.json (TrainCli)"
     inputs.dir(features.map { featuresDir.get() }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(whisperWeights).withPathSensitivity(PathSensitivity.NONE)
     inputs.property("params", stepParams.getValue("train").toString())
+    // Experiments only, each recorded in the train report: -PlearningRate=, -PtrainInit=<smart-turn.safetensors>
+    // to start from an earlier run, -PtrainMaxSteps=<n> to time a few steps.
+    val learningRate = providers.gradleProperty("learningRate")
+    val trainInit = providers.gradleProperty("trainInit")
+    val trainMaxSteps = providers.gradleProperty("trainMaxSteps")
+    val trainMaxEpochs = providers.gradleProperty("trainMaxEpochs")
+    val trainBatch = providers.gradleProperty("trainBatch")
+    inputs.property("experiment", listOf(learningRate.orNull, trainInit.orNull, trainMaxSteps.orNull, trainMaxEpochs.orNull, trainBatch.orNull).toString())
     outputs.dir(trainDir)
     maxHeapSize = "12g"
     doFirst {
@@ -240,10 +254,14 @@ val train = tool("train", "recipe.TrainCliKt") {
             "--seed", param("train", "seed"),
             "--learning-rate", param("train", "learning_rate"),
             "--dropout", param("train", "dropout"),
-            "--batch", param("train", "batch"),
+            "--batch", trainBatch.getOrElse(param("train", "batch")),
             "--max-epochs", param("train", "max_epochs"),
             "--patience", param("train", "patience"),
         )
+        learningRate.orNull?.let { args("--learning-rate", it) }
+        trainInit.orNull?.let { args("--init", file(it).absolutePath) }
+        trainMaxSteps.orNull?.let { args("--max-steps", it) }
+        trainMaxEpochs.orNull?.let { args("--max-epochs", it) }
     }
 }
 
@@ -292,7 +310,7 @@ val extractRuntime = tasks.register<Copy>("extractRuntime") {
 
 // measure — the test split of the `dataset` input, once. Run it by name; copy `quality` from the report into your
 // profile.
-val qualityReport = layout.buildDirectory.file("blueprint/quality-report.$flavorId.json")
+val qualityReport = layout.buildDirectory.file("blueprint/quality-report.$flavorId$splitSuffix.json")
 tool("measure", "recipe.MeasureCliKt") {
     description = "measure: accuracy, precision, recall and F1 on the test split, overall and per language (MeasureCli)"
     inputs.file(modelWeights).withPathSensitivity(PathSensitivity.NONE)
@@ -304,7 +322,7 @@ tool("measure", "recipe.MeasureCliKt") {
             "--weights", modelWeights.get().asFile.absolutePath,
             "--manifest", datasetManifest.get().asFile.absolutePath,
             "--out", qualityReport.get().asFile.absolutePath,
-            "--predictions", layout.buildDirectory.file("blueprint/predictions.$flavorId.tsv").get().asFile.absolutePath,
+            "--predictions", layout.buildDirectory.file("blueprint/predictions.$flavorId$splitSuffix.tsv").get().asFile.absolutePath,
         )
         workers.orNull?.let { args("--workers", it) }
     }
@@ -406,12 +424,12 @@ tool("measureModule", "recipe.MeasureCliKt") {
     description = "measure: accuracy of the compiled module on the test split, and its logits against the eager model's"
     dependsOn(measureModuleRun)
     doFirst {
-        val eager = layout.buildDirectory.file("blueprint/predictions.$flavorId.tsv").get().asFile
+        val eager = layout.buildDirectory.file("blueprint/predictions.$flavorId$splitSuffix.tsv").get().asFile
         if (!eager.isFile) throw GradleException("run `measure` first: ${eager.path} holds what the module is compared with")
         args(
             "--manifest", datasetManifest.get().asFile.absolutePath,
             "--module-outputs", moduleIo.get().asFile.absolutePath,
-            "--out", layout.buildDirectory.file("blueprint/quality-report.$flavorId.module.json").get().asFile.absolutePath,
+            "--out", layout.buildDirectory.file("blueprint/quality-report.$flavorId$splitSuffix.module.json").get().asFile.absolutePath,
             "--compare", eager.absolutePath, "--tolerance", "0.001",
         )
     }

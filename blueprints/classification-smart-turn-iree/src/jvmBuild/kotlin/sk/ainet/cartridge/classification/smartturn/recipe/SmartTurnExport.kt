@@ -26,7 +26,7 @@ internal object SmartTurnExport {
         val ctx = DefaultGraphExecutionContext.tape(baseOps = VoidTensorOps())
         val model = SmartTurnModel(config, ctx)
         weights.applyTo(model, ctx)
-        val graph = trace(ctx) { model.forward(void(Shape(1, TurnWindow.MEL_BINS, TurnWindow.MEL_FRAMES)), ExactGelu(it)) }
+        val graph = trace(ctx) { model.forward(void(Shape(1, TurnWindow.MEL_BINS, TurnWindow.MEL_FRAMES)), PinnedFixes(it, flattenProjections = false)) }
         val mlir = StableHloConverterFactory.createExtended().convert(graph, FUNCTION).content
         check("stablehlo.constant" in mlir) { "the weights did not fold into constants" }
         check("tensor<?" !in mlir && "x?x" !in mlir) { "the exported function has a dynamic shape" }

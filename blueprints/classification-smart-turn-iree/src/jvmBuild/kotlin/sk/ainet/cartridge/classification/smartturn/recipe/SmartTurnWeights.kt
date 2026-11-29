@@ -82,8 +82,9 @@ internal class SmartTurnWeights(val tensors: Map<String, Floats>, val metadata: 
         }
 
         /**
-         * A pretrained Whisper encoder (a Hugging Face `model.safetensors`, read into [whisper]) with a [head]
-         * fitted here, under the Kotlin model's parameter names.
+         * A pretrained Whisper encoder (a Hugging Face `model.safetensors`, read into [whisper]) with the
+         * parameters fitted here ([head]: the head's, and any encoder layer that was trained too), under the Kotlin
+         * model's parameter names. A parameter in [head] wins over the checkpoint.
          *
          * The checkpoint holds 1,500 positions for 30 seconds; the model takes the first `audioCtx` of them, as
          * upstream does for its 8-second window. `k_proj` has no bias in Whisper; zeros are exact.
@@ -95,6 +96,7 @@ internal class SmartTurnWeights(val tensors: Map<String, Floats>, val metadata: 
                 val size = shape.fold(1) { a, b -> a * b }
                 val values: FloatArray = when {
                     p.name !in encoderNames -> (head[p.name] ?: error("the head has no '${p.name}'")).values
+                    head[p.name] != null -> head.getValue(p.name).values
                     p.name.endsWith("k_proj.bias") -> FloatArray(size)
                     else -> {
                         val hf = whisperHfNameFor(p.name) ?: error("SKaiNET-transformers has no Hugging Face name for '${p.name}'")
@@ -109,6 +111,17 @@ internal class SmartTurnWeights(val tensors: Map<String, Floats>, val metadata: 
                 p.name to Floats(shape.copyOf(), values)
             }
             return SmartTurnWeights(tensors, metadata)
+        }
+
+        /** The value [whisper] holds for the encoder parameter [name] of shape [shape], as [fromWhisper] maps it. */
+        fun encoderValue(whisper: SmartTurnWeights, name: String, shape: IntArray): FloatArray {
+            val size = shape.fold(1) { a, b -> a * b }
+            if (name.endsWith("k_proj.bias")) return FloatArray(size)
+            val hf = whisperHfNameFor(name) ?: error("SKaiNET-transformers has no Hugging Face name for '$name'")
+            val source = whisper.tensors[hf] ?: whisper.tensors[hf.removePrefix("model.")] ?: error("the Whisper checkpoint has no '$hf'")
+            val values = if (hf.endsWith("embed_positions.weight") && source.values.size > size) source.values.copyOf(size) else source.values
+            require(values.size == size) { "'$name': the checkpoint holds ${values.size} values, the model ${shape.toList()}" }
+            return values
         }
 
         private fun walk(module: sk.ainet.lang.nn.Module<FP32, Float>, visit: (String) -> Unit) {

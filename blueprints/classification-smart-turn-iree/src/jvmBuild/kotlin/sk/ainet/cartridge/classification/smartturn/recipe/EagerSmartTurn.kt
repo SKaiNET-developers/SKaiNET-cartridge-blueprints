@@ -11,15 +11,21 @@ import sk.ainet.lang.types.FP32
 import java.io.File
 
 /**
- * [base] with every GELU computed exactly (erf).
+ * [base] with the two fixes the pinned SKaiNET versions need, until a release carries them.
  *
- * Whisper is trained with the exact GELU. SKaiNET-transformers' encoder calls `ops.gelu(x)`, whose default is the
- * tanh approximation; the two differ by up to 4.7e-4 per activation, which adds up to several 1e-3 on the
- * probability near 0.5. Until the encoder asks for the exact form itself, the model is run under this context.
+ * Exact GELU: Whisper is trained with the exact (erf) GELU. SKaiNET-transformers' encoder calls `ops.gelu(x)`,
+ * whose default is the tanh approximation; the two differ by up to 4.7e-4 per activation, which adds up to several
+ * 1e-3 on the probability near 0.5 (SKaiNET-transformers#555).
+ *
+ * Flat projections ([flattenProjections]): SKaiNET 0.63.0's fast JVM matmul takes rank-2 operands only. The
+ * encoder projects `[1, 400, 384]` activations, which fall back to the per-element loop. Flattening the leading
+ * dimensions around each projection gives the same numbers through the fast kernel; the reshapes are recorded
+ * like any op, so it trains. The export leaves it off: it changes nothing the compiler does not undo, and the
+ * exported graph stays the one verified against upstream.
  */
-internal class ExactGelu(private val base: ExecutionContext) : ExecutionContext by base {
+internal class PinnedFixes(private val base: ExecutionContext, private val flattenProjections: Boolean = true) : ExecutionContext by base {
     private var wrapped: TensorOps? = null
-    private var exact: TensorOps? = null
+    private var fixed: TensorOps? = null
 
     // A context may hand out different ops while it records, so the wrapper follows whatever [base] returns now.
     override val ops: TensorOps
@@ -27,17 +33,25 @@ internal class ExactGelu(private val base: ExecutionContext) : ExecutionContext 
             val current = base.ops
             if (current !== wrapped) {
                 wrapped = current
-                exact = object : TensorOps by current {
+                fixed = object : TensorOps by current {
                     override fun <T : DType, V> gelu(tensor: Tensor<T, V>, approximate: Boolean): Tensor<T, V> = current.gelu(tensor, false)
+
+                    override fun <T : DType, V> matmulWeightTransposed(x: Tensor<T, V>, weight: Tensor<T, V>): Tensor<T, V> {
+                        val dims = x.shape.dimensions
+                        if (!flattenProjections || dims.size <= 2 || weight.shape.rank != 2) return current.matmulWeightTransposed(x, weight)
+                        val rows = dims.copyOf(dims.size - 1).fold(1) { acc, d -> acc * d }
+                        val out = current.matmulWeightTransposed(current.reshape(x, Shape(rows, dims.last())), weight)
+                        return current.reshape(out, Shape(*dims.copyOf().also { it[it.size - 1] = weight.shape.dimensions[0] }))
+                    }
                 }
             }
-            return exact!!
+            return fixed!!
         }
 }
 
 /** The model run eagerly on the CPU: what parity, calibration and measurement are computed with. */
 internal class EagerSmartTurn(private val model: SmartTurnModel, private val cpu: DirectCpuExecutionContext, exactGelu: Boolean = true) {
-    private val ctx: ExecutionContext = if (exactGelu) ExactGelu(cpu) else cpu
+    private val ctx: ExecutionContext = if (exactGelu) PinnedFixes(cpu) else cpu
 
     /** The two logits for one log-mel `[80, 800]`, row-major. */
     fun logits(mel: FloatArray): FloatArray {

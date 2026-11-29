@@ -45,7 +45,7 @@ internal data class SmartTurnConfig(
  * rows: no broadcast, only products of equal shapes, which is what the autograd tape differentiates.
  * `HeadTest` holds the two to the same result.
  */
-internal class TurnHead(private val config: SmartTurnConfig, ctx: ExecutionContext, random: Random? = null, dropout: Float = 0f) : Module<FP32, Float>() {
+internal class TurnHead(private val config: SmartTurnConfig, ctx: ExecutionContext, random: Random? = null, dropout: Float = 0f) : Module<FP32, Float>(), TrainablePart {
     override val name: String = "head"
 
     private val poolHidden = linear(ctx, "pool_attention.0", config.dim, config.poolHidden, random)
@@ -61,13 +61,13 @@ internal class TurnHead(private val config: SmartTurnConfig, ctx: ExecutionConte
     private val logit = linear(ctx, "classifier.6", config.bottleneck, 1, random)
 
     /** Off unless a trainer turns it on; it has no parameters and is not part of what is exported. */
-    val dropout: Dropout<FP32, Float> = Dropout(p = dropout, training = false, name = "classifier.3", random = random ?: Random(0))
+    override val dropout: Dropout<FP32, Float> = Dropout(p = dropout, training = false, name = "classifier.3", random = random ?: Random(0))
 
     override val modules: List<Module<FP32, Float>> = listOf(poolHidden, poolScore, project, norm, narrow, logit)
 
     override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> = forward(input, ctx, batched = input.shape.dimensions[0] > 1)
 
-    fun forward(input: Tensor<FP32, Float>, ctx: ExecutionContext, batched: Boolean): Tensor<FP32, Float> {
+    override fun forward(input: Tensor<FP32, Float>, ctx: ExecutionContext, batched: Boolean): Tensor<FP32, Float> {
         val ops = ctx.ops
         val (batch, count, dim) = input.shape.dimensions
         require(dim == config.dim) { "the head takes rows of ${config.dim} features, got $dim" }

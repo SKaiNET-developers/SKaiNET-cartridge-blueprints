@@ -324,7 +324,7 @@
       ],
       "params": {
         "seed": 20261127,
-        "freeze_encoder": true,
+        "unfreeze_last": 0,
         "pool_hidden": 256,
         "dropout": 0.1,
         "optimizer": "adam",
@@ -334,7 +334,7 @@
         "patience": 3,
         "loss": "cross entropy over [0, z], the binary cross entropy of z"
       },
-      "description": "Flavor whisper-tiny-ende. Kotlin (TrainCli) with the SKaiNET training DSL: attention pooling and the classifier are fitted on the cached rows; the encoder keeps its pinned weights. The epoch with the best dev accuracy is kept. Not the upstream recipe, which fine-tunes the whole encoder: only the head's shape is upstream's."
+      "description": "Flavor whisper-tiny-ende. Kotlin (TrainCli) with the SKaiNET training DSL: attention pooling and the classifier are fitted on the cached rows; the encoder keeps its pinned weights. With unfreeze_last k, the rows are cached before the encoder's last k layers, and those layers and the final norm are fitted with the head. The epoch with the best dev accuracy is kept. Not the upstream recipe, which fine-tunes the whole encoder: only the head's shape is upstream's."
     },
     {
       "id": "calibrate",
