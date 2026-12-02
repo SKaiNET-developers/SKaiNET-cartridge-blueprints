@@ -7,10 +7,15 @@ plugins {
     kotlin("jvm") version "2.4.21"
     kotlin("plugin.serialization") version "2.4.21"
     `java-gradle-plugin`
+    // Same literal as `vanniktech-mavenPublish` in gradle/libs.versions.toml.
+    id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
+// Release version and POM come from this build's own gradle.properties, as in every published
+// module of the group. It is an included build, so it does not see the repository's gradle.properties:
+// VERSION_NAME is kept equal in both files, and the release workflow refuses a tag that differs from either.
 group = "sk.ainet.cartridge"
-version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
+version = providers.gradleProperty("VERSION_NAME").get()
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
@@ -45,6 +50,10 @@ gradlePlugin {
         }
     }
 }
+
+// Maven Central: sk.ainet.cartridge:blueprint-gradle-plugin plus the plugin marker
+// sk.ainet.cartridge.blueprint:sk.ainet.cartridge.blueprint.gradle.plugin. java-gradle-plugin and
+// vanniktech produce both; everything is configured in gradle.properties, no mavenPublishing {} block.
 
 // Functional tests run real Gradle builds (TestKit) against a synthetic blueprint.
 val functionalTest: SourceSet by sourceSets.creating

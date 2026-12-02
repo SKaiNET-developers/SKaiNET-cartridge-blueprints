@@ -252,6 +252,7 @@ abstract class IreeToolsTask @Inject constructor(private val exec: ExecOperation
  * `backend = "torq-stablehlo"` ⇒ the same with `--input stablehlo-torq` and no extra flags — for bf16 modules from
  * [TorqBf16RetypeTask], whose folded block-quant matmuls Torq lowers to its mixed-quant kernel.
  */
+@DisableCachingByDefault(because = "Runs an external container")
 abstract class IreeCompileTask @Inject constructor(exec: ExecOperations) : IreeToolsTask(exec) {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val input: RegularFileProperty
     @get:OutputFile abstract val output: RegularFileProperty
@@ -325,6 +326,7 @@ abstract class IreeCompileTask @Inject constructor(exec: ExecOperations) : IreeT
 }
 
 /** `convert`: external parameters (safetensors) → IREE parameter archive (`iree-convert-parameters`). */
+@DisableCachingByDefault(because = "Runs an external container")
 abstract class IreeConvertParametersTask @Inject constructor(exec: ExecOperations) : IreeToolsTask(exec) {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val input: RegularFileProperty
     @get:OutputFile abstract val output: RegularFileProperty
@@ -346,6 +348,7 @@ abstract class IreeConvertParametersTask @Inject constructor(exec: ExecOperation
  * every graph exported from the same weights — graphs that share weights produce byte-identical archives.
  * The modules compiled for the device then reference the archive by [scope] instead of embedding the weights.
  */
+@DisableCachingByDefault(because = "Runs an external container")
 abstract class IreeExportParametersTask @Inject constructor(exec: ExecOperations) : IreeToolsTask(exec) {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val input: RegularFileProperty
     @get:OutputFile abstract val output: RegularFileProperty
