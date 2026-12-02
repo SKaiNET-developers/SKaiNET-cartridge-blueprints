@@ -8,8 +8,8 @@
   "required": ["spec_version", "id", "version", "family", "modality", "task", "io", "target", "performance", "execution_mode", "license"],
   "properties": {
     "spec_version": {
-      "enum": ["0.3", "0.4", "0.5"],
-      "description": "The cartridge-spec version this descriptor conforms to. The descriptor shape is unchanged between 0.3 and 0.4 (v0.4 adds blueprints and optional manifest provenance). v0.5 adds optional fields only (quality.metric/value, measured_with, performance.latency_scope), so a 0.3 or 0.4 descriptor stays valid; a descriptor that uses one of those fields should declare 0.5."
+      "enum": ["0.3", "0.4", "0.5", "0.6"],
+      "description": "The cartridge-spec version this descriptor conforms to. The descriptor shape is unchanged between 0.3 and 0.4 (v0.4 adds blueprints and optional manifest provenance). v0.5 adds optional fields only (quality.metric/value, measured_with, performance.latency_scope), so a 0.3 or 0.4 descriptor stays valid; a descriptor that uses one of those fields should declare 0.5. v0.6 adds `capabilities` and `measurements` (ADR-020), both optional; a descriptor that uses them declares 0.6."
     },
     "execution_mode": {
       "type": "string",
@@ -263,17 +263,142 @@
           "performance": { "$ref": "#/properties/performance" },
           "quality": { "$ref": "#/properties/quality" },
           "target": { "$ref": "#/properties/target" },
-          "requirements": { "$ref": "#/properties/requirements" }
+          "requirements": { "$ref": "#/properties/requirements" },
+          "measurements": { "$ref": "#/properties/measurements" }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "ADR-020: what this cartridge can be compared on. The first entry names the same task as the top-level `task`, which stays so that a host that does not know this list still resolves the cartridge. Two cartridges are comparable on a capability when both list it and both carry its baseline measurement.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task"],
+        "properties": {
+          "task": { "type": "string", "description": "Same vocabulary as the top-level `task`." },
+          "task_profile": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+/v[0-9]+$",
+            "description": "The task profile that serves this capability (ADR-005), for example asr/v1. Its KPI profile defines the KPIs of `measurements` entries for it."
+          },
+          "entry": { "type": "string", "description": "The entry point that serves this capability, when the cartridge has more than one." }
+        }
+      }
+    },
+    "measurements": {
+      "type": "array",
+      "description": "ADR-020: measured KPIs of this identity (the base descriptor; a flavor carries its own list, which replaces this one for that flavor). At most one entry per `task_profile` and `condition` (checked by ctg-conform): the latest measurement replaces the earlier one.",
+      "items": { "$ref": "#/$defs/measurement" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["io"], "properties": { "io": { "required": ["mode"], "properties": { "mode": { "const": "streaming" } } } } },
+      "then": {
+        "properties": {
+          "measurements": { "items": { "$ref": "#/$defs/asrV1StreamingBaseline" } },
+          "flavors": { "items": { "properties": { "measurements": { "items": { "$ref": "#/$defs/asrV1StreamingBaseline" } } } } }
         }
       }
     }
-  },
+  ],
   "if": { "properties": { "task": { "const": "asr" } } },
   "then": {
     "required": ["quality"],
     "properties": { "quality": { "anyOf": [{ "required": ["wer"] }, { "required": ["unmeasured"] }] } }
   },
   "$defs": {
+    "measurement": {
+      "type": "object",
+      "description": "ADR-020: the KPIs of one capability, measured in one run under one named condition. `kpis` holds only names the KPI profile of `task_profile` defines; a number that fits no KPI stays in `methodology`.",
+      "additionalProperties": false,
+      "required": ["task_profile", "condition", "kpis"],
+      "properties": {
+        "task_profile": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+/v[0-9]+$",
+          "description": "The task profile whose KPI profile defines the names in `kpis` (for example asr/v1). One of the descriptor's `capabilities` names it."
+        },
+        "condition": {
+          "enum": ["pipeline", "device", "host"],
+          "description": "pipeline: on the target device, inside a host application's pipeline, with the other stages running and input arriving at its natural pace. device: on the target device, the cartridge alone, driven by a harness. host: on a development machine; says nothing about the target and is allowed for quality KPIs only."
+        },
+        "kpis": {
+          "type": "object",
+          "description": "KPI name to measured value. Ratios are fractions (0.14, not 14).",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+          "additionalProperties": { "type": "number" }
+        },
+        "unmeasured": {
+          "type": "array",
+          "description": "KPIs that were not measured under this condition. A baseline entry states every required KPI either in `kpis` or here: absent without a statement is an error.",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+        },
+        "measured_on": { "type": "string", "description": "As in `performance`: the device class and date, readable by a person. Internal names stay out of public descriptors." },
+        "methodology": { "type": "string", "description": "How the run was made, and what else ran on the device. Numbers that fit no KPI go here." },
+        "measured_with": { "$ref": "#/$defs/measurementPin" }
+      },
+      "allOf": [
+        {
+          "description": "An entry that states a number pins the run it came from (ADR-021). An entry with every KPI unmeasured needs no run.",
+          "if": { "required": ["kpis"], "properties": { "kpis": { "minProperties": 1 } } },
+          "then": { "required": ["measured_on", "measured_with"] }
+        },
+        {
+          "if": { "required": ["task_profile"], "properties": { "task_profile": { "const": "asr/v1" } } },
+          "then": { "$ref": "#/$defs/asrV1Measurement" }
+        }
+      ]
+    },
+    "asrV1Measurement": {
+      "description": "The KPI profile asr/v1 (cartridge-task-profiles/kpis/asr/v1/kpis.json, which holds the definitions) as schema rules: the KPI names, the conditions each is defined under, and the required KPIs of the baseline condition `pipeline`. A test keeps the two in step.",
+      "properties": {
+        "kpis": {
+          "additionalProperties": false,
+          "properties": {
+            "wer": { "type": "number", "minimum": 0 },
+            "exact_match": { "type": "number", "minimum": 0, "maximum": 1 },
+            "empty_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+            "stream_rtf": { "type": "number", "exclusiveMinimum": 0 },
+            "batch_rtf": { "type": "number", "exclusiveMinimum": 0 },
+            "eos_to_final_ms_p50": { "type": "number", "minimum": 0 },
+            "eos_to_final_ms_p95": { "type": "number", "minimum": 0 },
+            "first_partial_ms_p50": { "type": "number", "minimum": 0 },
+            "load_ms": { "type": "number", "minimum": 0 },
+            "peak_rss_mb": { "type": "number", "minimum": 0 }
+          }
+        },
+        "unmeasured": { "items": { "enum": ["wer", "exact_match", "empty_rate", "stream_rtf", "batch_rtf", "eos_to_final_ms_p50", "eos_to_final_ms_p95", "first_partial_ms_p50", "load_ms", "peak_rss_mb"] } }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["condition"], "properties": { "condition": { "const": "pipeline" } } },
+          "then": {
+            "properties": { "kpis": { "propertyNames": { "not": { "enum": ["batch_rtf"] } } } },
+            "allOf": [
+              { "anyOf": [{ "required": ["kpis"], "properties": { "kpis": { "required": ["wer"] } } }, { "required": ["unmeasured"], "properties": { "unmeasured": { "contains": { "const": "wer" } } } }] },
+              { "anyOf": [{ "required": ["kpis"], "properties": { "kpis": { "required": ["eos_to_final_ms_p50"] } } }, { "required": ["unmeasured"], "properties": { "unmeasured": { "contains": { "const": "eos_to_final_ms_p50" } } } }] },
+              { "anyOf": [{ "required": ["kpis"], "properties": { "kpis": { "required": ["eos_to_final_ms_p95"] } } }, { "required": ["unmeasured"], "properties": { "unmeasured": { "contains": { "const": "eos_to_final_ms_p95" } } } }] }
+            ]
+          }
+        },
+        {
+          "if": { "required": ["condition"], "properties": { "condition": { "const": "host" } } },
+          "then": { "properties": { "kpis": { "propertyNames": { "enum": ["wer", "exact_match", "empty_rate"] } } } }
+        }
+      ]
+    },
+    "asrV1StreamingBaseline": {
+      "description": "asr/v1: `stream_rtf` is a required baseline KPI for a streaming cartridge (io.mode). Applied from the root, where io.mode is known.",
+      "if": {
+        "required": ["task_profile", "condition"],
+        "properties": { "task_profile": { "const": "asr/v1" }, "condition": { "const": "pipeline" } }
+      },
+      "then": { "anyOf": [{ "required": ["kpis"], "properties": { "kpis": { "required": ["stream_rtf"] } } }, { "required": ["unmeasured"], "properties": { "unmeasured": { "contains": { "const": "stream_rtf" } } } }] }
+    },
     "measurementPin": {
       "type": "object",
       "description": "ADR-021: exactly what a performance/quality number was measured with, so it stays attached to the cartridge version (and the runtime underneath) that produced it. A number whose cartridge_version differs from the descriptor's version is an older measurement, carried forward, and a reader must see that.",

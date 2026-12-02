@@ -1,0 +1,138 @@
+{
+  "$schema": "https://skainet-developers.github.io/SKaiNET-cartridge/schema/kpi-profile.schema.json",
+  "task_profile": "asr/v1",
+  "task": "asr",
+  "description": "The KPIs of speech recognition cartridges (ADR-020). A descriptor states them in `measurements` entries with `task_profile: asr/v1`.",
+  "baseline": {
+    "condition": "pipeline",
+    "description": "On the target device, inside a host application's pipeline, with a voice activity detector and the other stages of that pipeline running, the audio paced in real time, on utterances of the use case the cartridge is offered for.",
+    "sample_unit": "utterance",
+    "recommended_min_samples": 200
+  },
+  "kpis": [
+    {
+      "name": "wer",
+      "unit": "ratio",
+      "better": "lower",
+      "level": "required",
+      "conditions": [
+        "pipeline",
+        "device",
+        "host"
+      ],
+      "definition": "Word errors (substitutions + deletions + insertions) over all reference words of the dataset, after the dataset's own text normalisation, which the dataset digest pins. Not a mean of per-utterance rates."
+    },
+    {
+      "name": "exact_match",
+      "unit": "ratio",
+      "better": "higher",
+      "level": "recommended",
+      "conditions": [
+        "pipeline",
+        "device",
+        "host"
+      ],
+      "definition": "Utterances whose normalised transcript equals the reference, over all utterances."
+    },
+    {
+      "name": "empty_rate",
+      "unit": "ratio",
+      "better": "lower",
+      "level": "recommended",
+      "conditions": [
+        "pipeline",
+        "device",
+        "host"
+      ],
+      "definition": "Utterances with an empty final transcript, over all utterances."
+    },
+    {
+      "name": "stream_rtf",
+      "unit": "ratio",
+      "better": "lower",
+      "level": "required",
+      "level_when": {
+        "io_mode": "streaming"
+      },
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "Per utterance: time spent inside the cartridge's calls while the audio streams in, over the audio's duration; the median over utterances. Defined only with audio paced in real time. Above 1 the cartridge falls behind a microphone."
+    },
+    {
+      "name": "batch_rtf",
+      "unit": "ratio",
+      "better": "lower",
+      "level": "recommended",
+      "conditions": [
+        "device"
+      ],
+      "definition": "Per utterance: all time spent inside the cartridge, final flush included, over the audio's duration, the audio fed as fast as the cartridge takes it; the median over utterances."
+    },
+    {
+      "name": "eos_to_final_ms_p50",
+      "unit": "ms",
+      "better": "lower",
+      "level": "required",
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "From the end of speech (the host's endpoint event, or the call that ends the input) to the final transcript returned. Nearest-rank median over utterances."
+    },
+    {
+      "name": "eos_to_final_ms_p95",
+      "unit": "ms",
+      "better": "lower",
+      "level": "required",
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "From the end of speech (the host's endpoint event, or the call that ends the input) to the final transcript returned. Nearest-rank 95th percentile over utterances."
+    },
+    {
+      "name": "first_partial_ms_p50",
+      "unit": "ms",
+      "better": "lower",
+      "level": "recommended",
+      "level_when": {
+        "io_mode": "streaming"
+      },
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "From the first audio sample of an utterance to the first non-empty partial transcript. Nearest-rank median over utterances. Absent for a cartridge without partials."
+    },
+    {
+      "name": "load_ms",
+      "unit": "ms",
+      "better": "lower",
+      "level": "recommended",
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "From opening the pack to the first audio accepted. The entry's methodology states whether the file cache was cold or warm."
+    },
+    {
+      "name": "peak_rss_mb",
+      "unit": "mb",
+      "better": "lower",
+      "level": "recommended",
+      "conditions": [
+        "pipeline",
+        "device"
+      ],
+      "definition": "Highest resident memory of the process during the run, minus that of the same process without the cartridge loaded."
+    }
+  ],
+  "projection": {
+    "performance.rtf": "stream_rtf",
+    "performance.latency_p50_ms": "eos_to_final_ms_p50",
+    "performance.latency_p95_ms": "eos_to_final_ms_p95",
+    "quality.wer": "wer"
+  }
+}

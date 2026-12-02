@@ -347,7 +347,7 @@ class MaterializerTest {
         ))
         val d = materialize(f).descriptor
         assertEquals(DescriptorResolver.SPEC_VERSION, d["spec_version"]!!.jsonPrimitive.content)
-        assertEquals("0.5", DescriptorResolver.SPEC_VERSION)
+        assertEquals("0.6", DescriptorResolver.SPEC_VERSION)
         assertEquals("run-1", d["performance"]!!.jsonObject["measured_with"]!!.jsonObject["run"]!!.jsonObject["id"]!!.jsonPrimitive.content)
     }
 

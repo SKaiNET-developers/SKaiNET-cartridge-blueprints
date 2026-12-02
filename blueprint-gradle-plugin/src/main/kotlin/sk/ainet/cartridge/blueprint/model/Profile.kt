@@ -46,13 +46,19 @@ data class SuppliedInput(val path: String, val digest: String? = null, val licen
 
 @Serializable
 data class Measurements(
+    /** Descriptor `measurements` entries (ADR-020, spec 0.6), copied into the descriptor as they are. */
+    val entries: List<JsonObject> = emptyList(),
     val performance: JsonObject? = null,
     val quality: JsonObject? = null,
     val flavors: Map<String, FlavorMeasurements> = emptyMap(),
 )
 
 @Serializable
-data class FlavorMeasurements(val performance: JsonObject? = null, val quality: JsonObject? = null)
+data class FlavorMeasurements(
+    val entries: List<JsonObject> = emptyList(),
+    val performance: JsonObject? = null,
+    val quality: JsonObject? = null,
+)
 
 @Serializable
 data class Signing(
