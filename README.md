@@ -50,15 +50,35 @@ Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartri
 | [`profiles/yolo-v1/`](profiles/yolo-v1/) | The `yolo/v1` task-profile contract (copy of the spec's normative types until they are published) | working, on Maven Central |
 | `docs/` | Model-specific guides: download, convert, quantize, compile | planned |
 
-Two modules are published to [Maven Central](https://central.sonatype.com/namespace/sk.ainet.cartridge) —
-code only: packs are materialized locally from the blueprint, weights never ship:
+Two libraries and the materializer plugin are published to
+[Maven Central](https://central.sonatype.com/namespace/sk.ainet.cartridge) — code only: packs are
+materialized locally from the blueprint, weights never ship:
 
 ```kotlin
-implementation("sk.ainet.cartridge.profiles:yolo-v1:0.2.2")      // the yolo/v1 contract alone
-implementation("sk.ainet.cartridge:detection-yolov8-iree:0.2.2") // the blueprint's consumer library
+implementation("sk.ainet.cartridge.profiles:yolo-v1:0.3.0")      // the yolo/v1 contract alone
+implementation("sk.ainet.cartridge:detection-yolov8-iree:0.3.0") // the blueprint's consumer library
 ```
 
 ## The materializer
+
+From 0.3.0 the plugin is on Maven Central (`sk.ainet.cartridge:blueprint-gradle-plugin`). A build
+outside this repository applies it by version, with `mavenCentral()` in `pluginManagement`:
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// build.gradle.kts
+plugins { id("sk.ainet.cartridge.blueprint") version "0.3.0" }
+```
+
+Release 0.3.0 writes and validates descriptors of cartridge spec v0.5. Inside this repository the
+blueprint modules use the plugin from source:
 
 ```kotlin
 plugins { id("sk.ainet.cartridge.blueprint") }

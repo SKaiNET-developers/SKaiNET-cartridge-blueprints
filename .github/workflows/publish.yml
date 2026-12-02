@@ -4,6 +4,8 @@ name: release
 #
 #   sk.ainet.cartridge.profiles:yolo-v1        — the yolo/v1 task-profile contract
 #   sk.ainet.cartridge:detection-yolov8-iree   — the blueprint's consumer library
+#   sk.ainet.cartridge:blueprint-gradle-plugin — the materializer, with its plugin marker
+#     sk.ainet.cartridge.blueprint:sk.ainet.cartridge.blueprint.gradle.plugin
 #
 # Code only, at VERSION_NAME from gradle.properties. Packs (weights, compiled models) are never
 # published — they are materialized locally from the blueprint ("redistribution: restricted").
@@ -49,6 +51,27 @@ jobs:
             exit 1
           fi
 
+      - name: Validate release version
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -E '^VERSION_NAME=' gradle.properties | cut -d= -f2)"
+          if [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match VERSION_NAME=$VERSION." >&2
+            exit 1
+          fi
+
+      # The plugin is an included build with its own copy of the publish plugin, so it is published
+      # by its own Gradle run, and first: if it fails, nothing of this version is on Maven Central yet.
+      - name: Publish the materializer plugin to MavenCentral
+        run: >
+          ./gradlew -p blueprint-gradle-plugin check publish
+          --no-configuration-cache --stacktrace
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_PRIVATE_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+
       - name: Publish to MavenCentral
         run: >
           ./gradlew :profiles:yolo-v1:publish :blueprints:detection-yolov8-iree:publish
@@ -88,11 +111,22 @@ jobs:
           --no-configuration-cache --stacktrace
           -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false
 
+      - name: Dry run — publish the materializer plugin to Maven Local (no upload)
+        run: >
+          ./gradlew -p blueprint-gradle-plugin check publishToMavenLocal
+          --no-configuration-cache --stacktrace
+          -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false
+
       # The Maven Local run never creates the Maven Central tasks; Gradle's --dry-run builds the
       # tag's real task graph without executing anything, so a configuration error shows up here.
       - name: Dry run — resolve the MavenCentral task graph (no upload)
         run: >
           ./gradlew :profiles:yolo-v1:publish :blueprints:detection-yolov8-iree:publish
+          --dry-run --no-configuration-cache --stacktrace
+
+      - name: Dry run — resolve the plugin's MavenCentral task graph (no upload)
+        run: >
+          ./gradlew -p blueprint-gradle-plugin publish
           --dry-run --no-configuration-cache --stacktrace
 
       - name: Dry run — summarize what would have been published
