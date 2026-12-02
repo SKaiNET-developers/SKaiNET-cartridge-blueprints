@@ -8,8 +8,8 @@
   "required": ["spec_version", "id", "version", "family", "modality", "task", "io", "target", "performance", "execution_mode", "license"],
   "properties": {
     "spec_version": {
-      "enum": ["0.3", "0.4"],
-      "description": "The cartridge-spec version this descriptor conforms to. The descriptor shape is unchanged between 0.3 and 0.4 (v0.4 adds blueprints and optional manifest provenance), so both are valid."
+      "enum": ["0.3", "0.4", "0.5"],
+      "description": "The cartridge-spec version this descriptor conforms to. The descriptor shape is unchanged between 0.3 and 0.4 (v0.4 adds blueprints and optional manifest provenance). v0.5 adds optional fields only (quality.metric/value, measured_with, performance.latency_scope), so a 0.3 or 0.4 descriptor stays valid; a descriptor that uses one of those fields should declare 0.5."
     },
     "execution_mode": {
       "type": "string",
@@ -140,7 +140,13 @@
           "type": "string",
           "description": "Pointer (path or URL) to the workload/benchmark definition that produced these numbers — audio set, durations, device state — so the number is reproducible, not just asserted.",
           "examples": ["WER harness (roadmap Phase 4).md#benchmark-workload"]
-        }
+        },
+        "latency_scope": {
+          "type": "string",
+          "description": "What latency_p50_ms/latency_p95_ms span, from which event to which (ADR-021): a graph microbenchmark and a stage inside a host application are different numbers under the same field name.",
+          "examples": ["end of speech → final transcript, in a host application", "one generate() call, cartridge alone"]
+        },
+        "measured_with": { "$ref": "#/$defs/measurementPin" }
       }
     },
     "quality": {
@@ -173,6 +179,7 @@
           "description": "The tool/harness that produced (or will produce) the metric."
         },
         "measured_on": { "type": "string" },
+        "measured_with": { "$ref": "#/$defs/measurementPin" },
         "unmeasured": {
           "type": "boolean",
           "description": "Explicit marker that quality has not been measured yet. Conformance tooling flags it; policy decides whether that blocks."
@@ -267,6 +274,61 @@
     "properties": { "quality": { "anyOf": [{ "required": ["wer"] }, { "required": ["unmeasured"] }] } }
   },
   "$defs": {
+    "measurementPin": {
+      "type": "object",
+      "description": "ADR-021: exactly what a performance/quality number was measured with, so it stays attached to the cartridge version (and the runtime underneath) that produced it. A number whose cartridge_version differs from the descriptor's version is an older measurement, carried forward, and a reader must see that.",
+      "additionalProperties": false,
+      "required": ["cartridge_version", "run"],
+      "properties": {
+        "cartridge_version": {
+          "type": "string",
+          "description": "The cartridge version that was measured (not necessarily this descriptor's version)."
+        },
+        "runtime": {
+          "type": "object",
+          "description": "Versions of the libraries underneath the cartridge during the run, by library name. Open set; record what resolved, not what was declared.",
+          "additionalProperties": { "type": "string" },
+          "examples": [{ "skainet_core": "0.62.2", "skainet_transformers": "0.63.1", "iree": "3.11.0" }]
+        },
+        "host": {
+          "type": "object",
+          "description": "The host application that ran the cartridge, when the number was measured inside one.",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "commit": { "type": "string" }
+          }
+        },
+        "device": {
+          "type": "string",
+          "description": "Device class the run used. Internal names stay out of public descriptors (same rule as measured_on)."
+        },
+        "dataset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "type": "string" },
+            "version": { "type": "string" },
+            "subset": { "type": "string" },
+            "size": { "type": "integer", "minimum": 0 },
+            "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          }
+        },
+        "run": {
+          "type": "object",
+          "description": "The run that produced the number: an identifier under which its raw results can be found, its date, and the harness.",
+          "additionalProperties": false,
+          "required": ["id", "date"],
+          "properties": {
+            "id": { "type": "string" },
+            "date": { "type": "string", "format": "date" },
+            "harness": { "type": "string" }
+          }
+        }
+      }
+    },
     "ioPort": {
       "type": "object",
       "additionalProperties": false,

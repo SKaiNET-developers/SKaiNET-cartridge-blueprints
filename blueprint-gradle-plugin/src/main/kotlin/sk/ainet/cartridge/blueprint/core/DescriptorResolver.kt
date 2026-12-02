@@ -15,7 +15,7 @@ import sk.ainet.cartridge.blueprint.model.Profile
  * there) — never from the blueprint's `reference_measurements`.
  */
 object DescriptorResolver {
-    const val SPEC_VERSION = "0.4"
+    const val SPEC_VERSION = "0.5"
 
     fun cartridgeId(blueprint: Blueprint, profile: Profile): String {
         val target = blueprint.target(profile.target)

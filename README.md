@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartridge/skainet-cartridge/blueprints.html)
-(cartridge spec v0.4, SKEEP-007). This repository never contains weights, `.vmfb`, `.irpa` or native libraries.
+(cartridge spec v0.5, SKEEP-007). This repository never contains weights, `.vmfb`, `.irpa` or native libraries.
 
 ## What is here
 

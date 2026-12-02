@@ -20,8 +20,8 @@
   ],
   "properties": {
     "spec_version": {
-      "const": "0.4",
-      "description": "The cartridge-spec version this blueprint conforms to."
+      "enum": ["0.4", "0.5"],
+      "description": "The cartridge-spec version this blueprint conforms to. v0.5 adds the step kinds `train` and `calibrate` and per-target `descriptor_overrides`; a 0.4 blueprint stays valid."
     },
     "kind": {
       "const": "blueprint"

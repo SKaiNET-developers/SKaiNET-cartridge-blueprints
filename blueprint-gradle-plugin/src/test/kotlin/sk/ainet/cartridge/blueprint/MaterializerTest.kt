@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import sk.ainet.cartridge.blueprint.core.CanonicalJson
+import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Digests
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.EffectiveLicense
@@ -331,6 +332,23 @@ class MaterializerTest {
     fun `a lone flavor's own measurements become the pack's`() {
         val d = materialize(flavorOnly("""{"performance":{"latency_p50_ms":30,"measured_on":"synthetic test device, de"}}""")).descriptor
         assertEquals("30", d["performance"]!!.jsonObject["latency_p50_ms"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `the descriptor declares the spec version the materializer implements, and a pinned measurement is valid in it`() {
+        val f = Fixture()
+        val plain = """"measurements":{"performance":{"latency_p50_ms":12.5,"measured_on":"synthetic test device"}}"""
+        assertTrue(plain in f.profileFile.readText())
+        f.profileFile.writeText(f.profileFile.readText().replace(
+            plain,
+            """"measurements":{"performance":{"latency_p50_ms":12.5,"measured_on":"synthetic test device",""" +
+                """"latency_scope":"one call, cartridge alone",""" +
+                """"measured_with":{"cartridge_version":"1.2.3","run":{"id":"run-1","date":"2026-12-01"}}}}""",
+        ))
+        val d = materialize(f).descriptor
+        assertEquals(DescriptorResolver.SPEC_VERSION, d["spec_version"]!!.jsonPrimitive.content)
+        assertEquals("0.5", DescriptorResolver.SPEC_VERSION)
+        assertEquals("run-1", d["performance"]!!.jsonObject["measured_with"]!!.jsonObject["run"]!!.jsonObject["id"]!!.jsonPrimitive.content)
     }
 
     @Test
