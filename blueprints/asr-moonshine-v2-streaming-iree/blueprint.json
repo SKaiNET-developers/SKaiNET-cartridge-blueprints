@@ -20,6 +20,12 @@
     },
     "modality": "audio",
     "task": "asr",
+    "capabilities": [
+      {
+        "task": "asr",
+        "task_profile": "asr/v1"
+      }
+    ],
     "io": {
       "mode": "streaming",
       "input": {

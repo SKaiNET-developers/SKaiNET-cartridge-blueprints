@@ -193,11 +193,32 @@ Android runtime — no C is compiled here. Then run the produced files on your d
 `build/cartridge/<id>/`), put what you measured into the profile:
 
 ```json
-"measurements": { "performance": { "latency_p50_ms": 790, "rtf": 1.33, "measured_on": "<your device, your run>" } }
+"measurements": {
+  "entries": [
+    {
+      "task_profile": "asr/v1",
+      "condition": "pipeline",
+      "kpis": { "stream_rtf": 1.33, "eos_to_final_ms_p50": 870, "eos_to_final_ms_p95": 1100 },
+      "unmeasured": ["wer"],
+      "measured_on": "<your device, your run>",
+      "measured_with": {
+        "cartridge_version": "0.1.0",
+        "device": "<device class>",
+        "run": { "id": "<where the raw results are>", "date": "2026-12-02", "harness": "<what drove the run>" }
+      }
+    }
+  ]
+}
 ```
 
+An entry states the KPIs of the task profile `asr/v1` under one condition (cartridge spec v0.6, ADR-020; the
+definitions are in the spec's `kpis/asr/v1/kpis.json`). `pipeline` is the baseline: on the device, inside an
+application, with the audio paced in real time. It names every required KPI, as a number or under `unmeasured`.
+A run of the cartridge alone is a second entry with `"condition": "device"`. The descriptor's `performance` and
+`quality` are derived from the baseline entry; a `performance` written next to it has to agree with it.
+
 and run `materializeCartridge` again: it resolves the descriptor (flavors, languages, target, your numbers;
-`quality` is `unmeasured` unless you supply a WER), packs `artifacts/<role>/<language>/…`, writes the manifest with
+`quality` is `unmeasured` unless the baseline entry states a `wer`), packs `artifacts/<role>/<language>/…`, writes the manifest with
 blueprint provenance and signs it. Verify with the spec's `verify_manifest.py`.
 
 ## Step 7 — Use it from an app

@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartridge/skainet-cartridge/blueprints.html)
-(cartridge spec v0.5, SKEEP-007). This repository never contains weights, `.vmfb`, `.irpa` or native libraries.
+(cartridge spec v0.6, SKEEP-007). This repository never contains weights, `.vmfb`, `.irpa` or native libraries.
 
 ## What is here
 
@@ -77,7 +77,8 @@ pluginManagement {
 plugins { id("sk.ainet.cartridge.blueprint") version "0.3.0" }
 ```
 
-Release 0.3.0 writes and validates descriptors of cartridge spec v0.5. Inside this repository the
+Release 0.3.0 writes and validates descriptors of cartridge spec v0.5; the source on `main` is at spec
+v0.6 (measurement entries per task, ADR-020), which the next release carries. Inside this repository the
 blueprint modules use the plugin from source:
 
 ```kotlin
@@ -109,6 +110,10 @@ What it does today, each covered by tests:
   (pinned by a test). Plain `http://` is refused;
 - resolves the descriptor from the template — `performance`/`quality` must come from the profile's *measurements*,
   never from a blueprint's reference numbers;
+- for a task with a KPI profile (`asr/v1`), copies the profile's measurement entries into the descriptor, derives
+  `performance`/`quality` from the baseline entry, and refuses what the spec's schema cannot catch: two entries
+  for one condition, a KPI both measured and unmeasured, an entry for a task profile the descriptor does not
+  list, a hand-written number that disagrees with the entry (`MeasurementRules`, usable on any descriptor);
 - computes the effective license from what each artifact is `derived_from`;
 - writes the `pack_dir` (`descriptor.json`, `manifest.json`, `artifacts/<role>/…`) with `provenance.blueprint` and
   `provenance.materialization`;

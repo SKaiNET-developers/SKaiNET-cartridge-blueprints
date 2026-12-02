@@ -14,7 +14,7 @@
   ],
   "properties": {
     "spec_version": {
-      "enum": ["0.4", "0.5"]
+      "enum": ["0.4", "0.5", "0.6"]
     },
     "kind": {
       "const": "materialization-profile"
@@ -161,9 +161,16 @@
     },
     "measurements": {
       "type": "object",
-      "description": "Descriptor `performance` and `quality` (and per-flavor values), MEASURED on the artifacts this materialization produced, on the stated device. Omit when the blueprint's `measure` step produces them. Copying a blueprint's `reference_measurements` here is a spec violation.",
+      "description": "Descriptor `performance`, `quality` and, from v0.6, the `measurements` entries of ADR-020 under `entries` (and per-flavor values), MEASURED on the artifacts this materialization produced, on the stated device. Omit when the blueprint's `measure` step produces them. Copying a blueprint's `reference_measurements` here is a spec violation.",
       "additionalProperties": false,
       "properties": {
+        "entries": {
+          "type": "array",
+          "description": "Descriptor `measurements` entries (ADR-020), copied into the descriptor as they are and validated there against the KPI profile of their task profile.",
+          "items": {
+            "type": "object"
+          }
+        },
         "performance": {
           "type": "object"
         },
@@ -175,6 +182,13 @@
           "additionalProperties": {
             "type": "object",
             "properties": {
+              "entries": {
+                "type": "array",
+                "description": "Descriptor `measurements` entries (ADR-020), copied into the descriptor as they are and validated there against the KPI profile of their task profile.",
+                "items": {
+                  "type": "object"
+                }
+              },
               "performance": {
                 "type": "object"
               },
@@ -199,7 +213,8 @@
             "io",
             "license",
             "performance",
-            "quality"
+            "quality",
+            "measurements"
           ]
         }
       }

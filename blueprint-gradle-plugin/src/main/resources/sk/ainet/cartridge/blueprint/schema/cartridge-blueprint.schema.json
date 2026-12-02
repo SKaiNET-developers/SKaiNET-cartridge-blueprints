@@ -20,8 +20,8 @@
   ],
   "properties": {
     "spec_version": {
-      "enum": ["0.4", "0.5"],
-      "description": "The cartridge-spec version this blueprint conforms to. v0.5 adds the step kinds `train` and `calibrate` and per-target `descriptor_overrides`; a 0.4 blueprint stays valid."
+      "enum": ["0.4", "0.5", "0.6"],
+      "description": "The cartridge-spec version this blueprint conforms to. v0.5 adds the step kinds `train` and `calibrate` and per-target `descriptor_overrides`; a 0.4 blueprint stays valid. v0.6 changes nothing in the blueprint itself: `capabilities` may appear in `descriptor_template`, `measurements` (ADR-020) may not, because they are measured."
     },
     "kind": {
       "const": "blueprint"
@@ -70,7 +70,8 @@
             "license",
             "target",
             "performance",
-            "quality"
+            "quality",
+            "measurements"
           ]
         }
       }
