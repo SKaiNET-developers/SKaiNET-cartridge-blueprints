@@ -1,0 +1,69 @@
+# Changelog
+
+Releases of this repository: the materializer plugin, the task-profile libraries and the blueprints.
+A release is a version tag; from 0.2.2 it also publishes to
+[Maven Central](https://central.sonatype.com/namespace/sk.ainet.cartridge). Dates are tag dates.
+The cartridge specification has its own
+[changelog](https://skainet-developers.github.io/SKaiNET-cartridge/).
+
+## 0.4.0 (2026-12-03)
+
+Cartridge spec v0.6.
+
+- Plugin: writes and validates descriptors of spec v0.6. A materialization profile states measurement
+  entries per task profile and condition (`measurements.entries`); `performance` and `quality` are
+  derived from the baseline entry (ADR-020).
+- Plugin: checks the measurement rules a schema cannot express: one entry per task profile and
+  condition, no KPI both measured and listed as unmeasured, every entry's task profile among
+  `capabilities`, `performance` and `quality` equal to the baseline entry.
+- Plugin: bundles the `asr/v1` KPI profile of the spec.
+- `asr-moonshine-v2-streaming-iree` states the capability `asr/v1`.
+
+A profile that writes a `performance` or `quality` field differently from its baseline entry is now
+refused. Profiles without measurement entries are not affected.
+
+## 0.3.0 (2026-12-02)
+
+Cartridge spec v0.5. First release of the plugin on Maven Central
+(`sk.ainet.cartridge:blueprint-gradle-plugin`, plugin id `sk.ainet.cartridge.blueprint`).
+
+- Plugin: writes and validates descriptors of spec v0.5 (`measured_with`, quality with a named metric).
+- Plugin: step kinds `train` and `calibrate`, `blueprint.inputFile(name)`.
+- Plugin: `torq-bf16` rewrite step and the `torq` compile backend.
+- New blueprints: `classification-moonshine-v2-head-iree`, `generator-lfm25-350m-torq`,
+  `generator-lfm25-350m-skainet`, `generator-lfm25-350m-iree`, `generator-llama32-1b-skainet`.
+- `asr-moonshine-v2-streaming-iree`: `torq-sl26xx` targets (encoder, frontend and decoder on the NPU),
+  `data_tiling` parameter, TOSA route for NPU graphs.
+- `detection-yolov8-demo`, a smoke app for the YOLOv8 blueprint.
+- CI: a release runs only on a semver tag; Actions pinned to commit SHAs; the dry run publishes
+  unsigned to Maven Local and reads no release secret.
+
+## 0.2.2 (2026-10-23)
+
+First release on Maven Central: `sk.ainet.cartridge.profiles:yolo-v1` and
+`sk.ainet.cartridge:detection-yolov8-iree`. The content is that of 0.2.0.
+
+## 0.2.1 (2026-10-23)
+
+Publish configuration only. Not on Maven Central.
+
+## 0.2.0 (2026-10-23)
+
+Not on Maven Central; 0.2.2 is the published release of this content.
+
+- New task profiles: `yolo/v1`, `embedding/v1`, `llm/v1`.
+- New blueprints: `detection-yolov8-iree`, `asr-whisper-iree` (en and de), `nlu-qwen-iree`,
+  `embedding-leaf-skainet`, `generator-smollm2-skainet`.
+- `nlu-functiongemma-270m-iree`: `vulkan-arm64` and `cpu-arm64` targets.
+- `cpu-sl26xx` targets for Moonshine and FunctionGemma, with the convert steps `conv1d-im2col`,
+  `int8-weights` and `int8-parameters`.
+- `asr-moonshine-v2-streaming-iree`: incremental frontend (`frontend_step.vmfb`).
+- Plugin: descriptor schema with ADR-016 (quality names its metric); a lone flavor without a base
+  model describes the pack itself.
+
+## 0.1.0 (2026-09-22)
+
+First tag. Not on Maven Central.
+
+- The materializer plugin `sk.ainet.cartridge.blueprint`: validate, fetch, pack, sign.
+- Blueprints `nlu-functiongemma-270m-iree` and `asr-moonshine-v2-streaming-iree` (en and de).
