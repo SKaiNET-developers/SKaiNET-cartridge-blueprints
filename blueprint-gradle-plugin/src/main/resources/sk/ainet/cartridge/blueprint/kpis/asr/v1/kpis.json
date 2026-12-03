@@ -58,7 +58,7 @@
         "pipeline",
         "device"
       ],
-      "definition": "Per utterance: time spent inside the cartridge's calls while the audio streams in, over the audio's duration; the median over utterances. Defined only with audio paced in real time. Above 1 the cartridge falls behind a microphone."
+      "definition": "Per utterance: the time the cartridge computes on the audio while it streams in, over the audio's duration; the median over utterances. The time counts work inside the cartridge's calls and work the cartridge does on threads of its own after a call has returned; time spent waiting for audio does not count. Defined only with audio paced in real time. Above 1 the cartridge falls behind a microphone."
     },
     {
       "name": "batch_rtf",
