@@ -55,8 +55,8 @@ Two libraries and the materializer plugin are published to
 materialized locally from the blueprint, weights never ship:
 
 ```kotlin
-implementation("sk.ainet.cartridge.profiles:yolo-v1:0.3.0")      // the yolo/v1 contract alone
-implementation("sk.ainet.cartridge:detection-yolov8-iree:0.3.0") // the blueprint's consumer library
+implementation("sk.ainet.cartridge.profiles:yolo-v1:0.4.0")      // the yolo/v1 contract alone
+implementation("sk.ainet.cartridge:detection-yolov8-iree:0.4.0") // the blueprint's consumer library
 ```
 
 ## The materializer
@@ -74,12 +74,12 @@ pluginManagement {
 }
 
 // build.gradle.kts
-plugins { id("sk.ainet.cartridge.blueprint") version "0.3.0" }
+plugins { id("sk.ainet.cartridge.blueprint") version "0.4.0" }
 ```
 
-Release 0.3.0 writes and validates descriptors of cartridge spec v0.5; the source on `main` is at spec
-v0.6 (measurement entries per task, ADR-020), which the next release carries. Inside this repository the
-blueprint modules use the plugin from source:
+Release 0.4.0 writes and validates descriptors of cartridge spec v0.6 (measurement entries per task,
+ADR-020); release 0.3.0 is the one for spec v0.5. Inside this repository the blueprint modules use the
+plugin from source:
 
 ```kotlin
 plugins { id("sk.ainet.cartridge.blueprint") }
