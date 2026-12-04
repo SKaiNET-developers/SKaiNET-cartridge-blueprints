@@ -99,7 +99,7 @@
   ],
   "toolchain": {
     "skainet": {
-      "version": "0.63.0",
+      "version": "0.66.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "SKaiNET NN DSL, autograd and training DSL, ONNX reader, StableHLO export: the version this recipe builds with."
     },
@@ -109,9 +109,9 @@
       "description": "Log-mel on the host."
     },
     "skainet-transformers": {
-      "version": "0.64.2",
+      "version": "0.66.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-inference-whisper",
-      "description": "The Whisper encoder. Its GELU is the tanh approximation; the recipe forces the exact form (see README)."
+      "description": "The Whisper encoder, with the exact GELU and a batch dimension."
     },
     "iree-tools": {
       "version": "3.11.0",
@@ -119,7 +119,7 @@
       "description": "IREE tools (StableHLO -> IREE)"
     },
     "iree-android-runtime": {
-      "version": "0.64.2",
+      "version": "0.66.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-runtime-iree-android",
       "description": "libskainet_iree_module.so + IreeModuleRunner (generic single-shot module runner)"
     },

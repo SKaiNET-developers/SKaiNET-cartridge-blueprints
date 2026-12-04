@@ -51,7 +51,7 @@ internal class TurnHead(private val config: SmartTurnConfig, ctx: ExecutionConte
     private val poolHidden = linear(ctx, "pool_attention.0", config.dim, config.poolHidden, random)
     private val poolScore = linear(ctx, "pool_attention.2", config.poolHidden, 1, random)
     private val project = linear(ctx, "classifier.0", config.dim, config.hidden, random)
-    // Real tensors for scale and shift: left to its defaults, the layer holds read-only placeholders no optimizer can move.
+    // Scale and shift as tensors from the start, like every other parameter here: a converter or a trainer sets them by name.
     private val norm = LayerNormalization<FP32, Float>(
         normalizedShape = intArrayOf(config.hidden), eps = 1e-5, name = "classifier.1", dtype = FP32::class,
         initGamma = ctx.fromFloatArray(Shape(config.hidden), FP32::class, FloatArray(config.hidden) { 1f }),
@@ -110,8 +110,8 @@ internal class TurnHead(private val config: SmartTurnConfig, ctx: ExecutionConte
  *
  *   mel `[1, 80, 800]` → encoder → rows `[400, 384]` → head → `[1, 2]`
  *
- * One definition for every execution: eager on the CPU and traced for export. The encoder runs one window at a
- * time (SKaiNET-transformers builds it for batch 1); training fits the head on rows the frozen encoder produced.
+ * One definition for every execution: eager on the CPU and traced for export. It takes one window; training
+ * fits the head, or the head with the encoder's last layers ([TurnTail]), on rows the frozen part produced.
  */
 internal class SmartTurnModel(val config: SmartTurnConfig, ctx: ExecutionContext) : Module<FP32, Float>() {
     override val name: String = "smart-turn"

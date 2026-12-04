@@ -13,9 +13,9 @@ import kotlin.random.Random
  * The pieces of a Whisper encoder, for running it up to a split point: the convolution stem with the positional
  * table, the layers, and the final norm.
  *
- * SKaiNET-transformers 0.64.2 runs the encoder only as a whole. Its modules are, in order, the two convolutions,
- * the layers and the final norm; [stem] repeats what its forward does before the first layer. `TailTest` holds
- * stem, layers and norm to the encoder's own forward.
+ * SKaiNET-transformers runs the encoder only as a whole. Its modules are, in order, the two convolutions, the
+ * layers and the final norm; [stem] repeats what its forward does before the first layer. `TailTest` holds stem,
+ * layers and norm to the encoder's own forward.
  */
 internal class EncoderParts(private val encoder: WhisperEncoderModel<FP32, Float>, private val config: SmartTurnConfig) {
     private val layerCount = config.whisper.encoderLayers
@@ -34,7 +34,7 @@ internal class EncoderParts(private val encoder: WhisperEncoderModel<FP32, Float
         finalNorm = modules.last()
     }
 
-    /** mel `[1, nMels, melFrames]` → rows `[1, audioCtx, dim]` before the first layer. [ctx] decides the GELU form. */
+    /** mel `[1, nMels, melFrames]` → rows `[1, audioCtx, dim]` before the first layer, with the exact GELU as the encoder computes it. */
     fun stem(mel: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> {
         val ops = ctx.ops
         var x = ops.gelu(conv1.forward(mel, ctx), false)
@@ -66,9 +66,7 @@ internal interface TrainablePart {
  * The trained end of the model when the last [unfrozen] encoder layers learn too: those layers, the encoder's
  * final norm, and the [TurnHead]. It takes the rows the frozen part leaves, `[batch, rows, dim]`.
  *
- * The encoder layers of SKaiNET-transformers 0.64.2 take one window at a time, so a batch goes through them
- * window by window and is joined again for the norm and the head. The tape records every window; the gradient
- * is the batch's. Once the encoder takes a batch (SKaiNET-transformers#556) this becomes one call.
+ * The encoder layers take the batch as it is (SKaiNET-transformers 0.66.0).
  */
 internal class TurnTail(
     private val config: SmartTurnConfig,
@@ -96,16 +94,8 @@ internal class TurnTail(
     override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> = forward(input, ctx, batched = input.shape.dimensions[0] > 1)
 
     override fun forward(input: Tensor<FP32, Float>, ctx: ExecutionContext, batched: Boolean): Tensor<FP32, Float> {
-        val ops = ctx.ops
-        val exact = PinnedFixes(ctx)
-        val batch = input.shape.dimensions[0]
-        fun throughLayers(window: Tensor<FP32, Float>): Tensor<FP32, Float> {
-            var x = window
-            for (layer in layers) x = layer.forward(x, exact)
-            return x
-        }
-        val rows = if (batch == 1) throughLayers(input)
-        else ops.concat((0 until batch).map { throughLayers(ops.narrow(input, 0, it, 1)) }, 0)
+        var rows = input
+        for (layer in layers) rows = layer.forward(rows, ctx)
         return head.forward(finalNorm.forward(rows, ctx), ctx, batched)
     }
 }

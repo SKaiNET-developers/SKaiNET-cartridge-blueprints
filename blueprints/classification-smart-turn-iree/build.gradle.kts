@@ -21,13 +21,13 @@ plugins {
 }
 
 /** SKaiNET core: NN DSL, autograd, ONNX reader, StableHLO export. `-PskainetVersion=` tries another engine. */
-val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.63.0")
+val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.66.0")
 
-/** SKaiNET-transformers: the Whisper encoder. Its BOM pins SKaiNET core 0.63.0. */
-val transformersVersion = providers.gradleProperty("transformersVersion").getOrElse("0.64.2")
+/** SKaiNET-transformers: the Whisper encoder. Its BOM pins SKaiNET core 0.66.0. */
+val transformersVersion = providers.gradleProperty("transformersVersion").getOrElse("0.66.0")
 
 /** The SKaiNET-transformers Android runtime with the generic module runner `libskainet_iree_module.so`. */
-val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.64.2")
+val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.66.0")
 
 /** The protobuf runtime SKaiNET's ONNX reader is generated against; it is not on that module's API. */
 val pbandkVersion = "0.16.0"

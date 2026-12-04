@@ -1,7 +1,6 @@
 package sk.ainet.cartridge.classification.smartturn
 
 import sk.ainet.cartridge.classification.smartturn.recipe.EncoderParts
-import sk.ainet.cartridge.classification.smartturn.recipe.PinnedFixes
 import sk.ainet.cartridge.classification.smartturn.recipe.SmartTurnConfig
 import sk.ainet.cartridge.classification.smartturn.recipe.SmartTurnModel
 import sk.ainet.cartridge.classification.smartturn.recipe.TurnTail
@@ -61,9 +60,8 @@ class TailTest {
         val m = model()
         val parts = EncoderParts(m.encoder, config)
         val mel = tensor(Shape(1, 80, 800), mels(1)[0])
-        val exact = PinnedFixes(cpu)
-        val whole = m.encoder.forward(mel, exact).data.copyToFloatArray()
-        val split = parts.prefix(mel, exact, skipLast = 0).data.copyToFloatArray()
+        val whole = m.encoder.forward(mel, cpu).data.copyToFloatArray()
+        val split = parts.prefix(mel, cpu, skipLast = 0).data.copyToFloatArray()
         assertEquals(whole.size, split.size)
         val worst = whole.indices.maxOf { abs(whole[it] - split[it]) }
         assertTrue(worst < 1e-5f, "stem, layers and norm differ from the encoder by $worst")
@@ -75,13 +73,12 @@ class TailTest {
         val parts = EncoderParts(m.encoder, config)
         val tail = TurnTail(config, cpu, unfrozen = 1)
         fill(tail, cpu)
-        val exact = PinnedFixes(cpu)
         val windows = mels(3)
-        val rows = windows.map { parts.prefix(tensor(Shape(1, 80, 800), it), exact, skipLast = 1).data.copyToFloatArray() }
+        val rows = windows.map { parts.prefix(tensor(Shape(1, 80, 800), it), cpu, skipLast = 1).data.copyToFloatArray() }
         val batch = tail.forward(tensor(Shape(3, config.rows, config.dim), rows.reduce { x, y -> x + y }), cpu, batched = true)
         var worst = 0f
         for ((i, w) in windows.withIndex()) {
-            val whole = m.forward(tensor(Shape(1, 80, 800), w), exact)
+            val whole = m.forward(tensor(Shape(1, 80, 800), w), cpu)
             val alone = tail.forward(tensor(Shape(1, config.rows, config.dim), rows[i]), cpu, batched = false)
             for (c in 0..1) {
                 worst = maxOf(worst, abs(whole.data.get(0, c) - alone.data.get(0, c)), abs(whole.data.get(0, c) - batch.data.get(i, c)))
@@ -94,8 +91,7 @@ class TailTest {
     fun `the tape's gradients through the unfrozen layer match finite differences`() {
         val m = model()
         val parts = EncoderParts(m.encoder, config)
-        val exact = PinnedFixes(cpu)
-        val rows = mels(2).map { parts.prefix(tensor(Shape(1, 80, 800), it), exact, skipLast = 1).data.copyToFloatArray() }.reduce { x, y -> x + y }
+        val rows = mels(2).map { parts.prefix(tensor(Shape(1, 80, 800), it), cpu, skipLast = 1).data.copyToFloatArray() }.reduce { x, y -> x + y }
         val labels = intArrayOf(1, 0)
 
         fun loss(override: Pair<String, FloatArray>? = null): Double {

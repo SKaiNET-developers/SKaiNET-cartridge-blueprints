@@ -29,13 +29,12 @@ internal fun pack(examples: List<Example>): FloatArray {
 
 /** The frozen encoder: 16 kHz audio of any length → the rows the head is trained on, through the cartridge's own front end. */
 internal class EncoderRows(private val model: SmartTurnModel, private val cpu: DirectCpuExecutionContext, private val skipLast: Int = 0) {
-    private val ctx = PinnedFixes(cpu)
     private val parts = EncoderParts(model.encoder, model.config)
 
     /** The rows the frozen part leaves: the encoder's output, or with [skipLast] the rows before its last layers. */
     fun rows(pcm: FloatArray): FloatArray {
         val mel = cpu.fromFloatArray<FP32, Float>(Shape(1, TurnWindow.MEL_BINS, TurnWindow.MEL_FRAMES), FP32::class, TurnFrontend.features(pcm))
-        val out = parts.prefix(mel, ctx, skipLast)
+        val out = parts.prefix(mel, cpu, skipLast)
         check(out.shape.volume == model.config.rows * model.config.dim) { "the encoder returned ${out.shape}, expected ${model.config.rows} x ${model.config.dim}" }
         return out.data.copyToFloatArray()
     }
