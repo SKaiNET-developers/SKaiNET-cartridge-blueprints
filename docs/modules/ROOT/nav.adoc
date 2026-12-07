@@ -1,2 +1,4 @@
+* Explanation
+** xref:explanation/blueprint-to-cartridge.adoc[From blueprint to cartridge]
 * How-to
 ** xref:how-to/add-model.adoc[Add a new model as a blueprint]
