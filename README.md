@@ -12,6 +12,12 @@ artifacts, capability descriptor, signed manifest. A **blueprint** is everything
 API and runtime *source*, a descriptor template and a machine-readable recipe — **without** the model
 weights and without compiled binaries. Turning a blueprint into a cartridge is *materialization*:
 
+![Blueprint to cartridge: source, blueprint, materialize, cartridge, on device](docs/modules/ROOT/images/blueprint-to-cartridge.png)
+
+*The whole path at a glance; [From blueprint to cartridge](docs/modules/ROOT/pages/explanation/blueprint-to-cartridge.adoc) explains each stage.*
+
+The materialization, step by step:
+
 ```mermaid
 flowchart LR
     blueprint["blueprint<br/>recipe + source"]
@@ -44,11 +50,15 @@ Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartri
 | [`blueprints/nlu-qwen-iree/`](blueprints/nlu-qwen-iree/) | Function-calling NLU, Qwen instruct models, one flavor per checkpoint (today: Qwen3-0.6B) — Kotlin Multiplatform API (runtime binding: Android), recipe, step-by-step guide (weights: Apache-2.0) | recipe runs on the host; compiled graphs match llama.cpp token for token on host IREE; not yet run on a device |
 | [`blueprints/detection-yolov8-iree/`](blueprints/detection-yolov8-iree/) | Single-shot object detection, YOLOv8n (COCO, 80 classes) — Kotlin Multiplatform API implementing the `yolo/v1` task profile, the YOLOv8 graph in the SKaiNET DSL, recipe (weights: AGPL-3.0, `restricted`) | materialized end to end, signed; verified on a device (Pixel 8a, Vulkan, 320/640); consumer library on Maven Central |
 | [`blueprints/classification-moonshine-v2-head-iree/`](blueprints/classification-moonshine-v2-head-iree/) | A classification head on a frozen Moonshine v2 encoder (spoken intents and the like), **trained by the recipe** on your label set and recordings, calibrated to accept, defer or refuse — the head in the SKaiNET DSL, trained with the training DSL, recipe with `train` / `calibrate` steps (encoder: MIT; your data's license applies) | materialized end to end on the host from the German example; compiled module matches the eager head; not yet run on a device |
+| [`blueprints/asr-whisper-iree/`](blueprints/asr-whisper-iree/) | Speech-to-text for short utterances, Whisper tiny en + de (encoder, prefill and step graphs) — Kotlin Multiplatform API (runtime binding: Android), recipe, step-by-step guide (weights: Apache-2.0) | the runtime reproduces the reference tokens on an arm32 Android device (3.05 s for a 4 s clip, encoder on a Mali GPU) |
+| [`blueprints/embedding-leaf-skainet/`](blueprints/embedding-leaf-skainet/) | Text embedding, MongoDB mdbr-leaf-ir (768-d) in eager mode on SKaiNET-transformers' BERT path, implementing the `embedding/v1` task profile (weights: Apache-2.0) | golden vectors committed and checked in tests; eager, no compile step |
+| [`blueprints/generator-smollm2-skainet/`](blueprints/generator-smollm2-skainet/) | Text generation, SmolLM2-135M-Instruct in eager mode, the first `llm/v1` implementation; JVM and all Apple targets (weights: Apache-2.0) | greedy golden transcript committed and checked in tests |
+| [`blueprints/generator-llama32-1b-skainet/`](blueprints/generator-llama32-1b-skainet/) | Text generation, Llama-3.2-1B-Instruct from a Q4_K_M GGUF in eager mode, `llm/v1` (weights: Llama 3.2 Community License, acceptance required) | smoke test of a real greedy decode and the `llm/v1` event contract; golden transcript not yet committed |
 | [`blueprints/generator-lfm25-350m-skainet/`](blueprints/generator-lfm25-350m-skainet/) | LFM2.5-350M eager CPU generation through existing `llm/v1` and shared POSIX/JVM runtime | Source recipe; each rebuilt artifact closure requires fresh CPU measurement and final materialization validation; unsigned evaluation only |
 | [`blueprints/generator-lfm25-350m-iree/`](blueprints/generator-lfm25-350m-iree/) | Complete cached LFM2.5-350M StableHLO/IREE Vulkan generation at context64, with the same shared profile/runtime | Source pipeline and provisional staging; complete GPU target qualification pending, materialization fails closed |
 | [`blueprints/generator-lfm25-350m-torq/`](blueprints/generator-lfm25-350m-torq/) | Text generation, LFM2.5-350M, one decode step per call on the Synaptics Torq NPU (Q8_0 projections and Q4_0 head as block-quant matmuls, bf16, one dispatch) — Kotlin Multiplatform API for the host side of the step (JVM, Linux), recipe (weights: LFM Open License v1.0, acceptance required) | step compiled and run on an SL2610 (533 ms per step, top-1 equal to FP32); end-to-end materialization needs your license acceptance |
 | [`profiles/yolo-v1/`](profiles/yolo-v1/) | The `yolo/v1` task-profile contract (copy of the spec's normative types until they are published) | working, on Maven Central |
-| [`docs/`](docs/modules/ROOT/pages/) | How-to guides (Antora): [add a new model as a blueprint](docs/modules/ROOT/pages/how-to/add-model.adoc) | first guide written; model-specific guides planned |
+| [`docs/`](docs/modules/ROOT/pages/) | Antora docs: [from blueprint to cartridge](docs/modules/ROOT/pages/explanation/blueprint-to-cartridge.adoc) (explanation), [add a new model as a blueprint](docs/modules/ROOT/pages/how-to/add-model.adoc) (how-to) | written; model-specific guides planned |
 
 Two libraries and the materializer plugin are published to
 [Maven Central](https://central.sonatype.com/namespace/sk.ainet.cartridge) — code only: packs are

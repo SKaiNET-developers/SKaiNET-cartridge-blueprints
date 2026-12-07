@@ -1,0 +1,65 @@
+= From Blueprint to Cartridge
+:description: What a blueprint is, what materialization does with it, and what arrives on the device.
+
+image::blueprint-to-cartridge.png[Blueprint to cartridge: source, blueprint, materialize, cartridge, on device]
+
+A *cartridge* runs one model on one target: the compiled graphs or the eager engine, the
+parameters, the native runtime, a descriptor and a signed manifest. A *blueprint* is everything
+needed to build one, without the weights and without compiled binaries. Turning a blueprint into
+a cartridge is *materialization*, and it runs on your machine, with your profile.
+
+The picture reads left to right. The stages on the left are open source and contain no model
+artifact. The stages on the right are hardware-native and are produced only by materialization.
+
+== Source
+
+The weights stay with their publisher, mostly on Hugging Face. A blueprint pins each file by
+commit id and SHA-256 and records the license as the publisher states it, with a link to the
+same revision. A license that must be accepted is a *gate*: the materializer stops before any
+download until your profile records that you accepted it. A blueprint never accepts a license.
+
+== Blueprint
+
+This repository: per model, a `blueprint.json` (descriptor template, pinned sources, toolchain,
+targets, steps, outputs, verification) and a Kotlin Multiplatform module with the cartridge's
+API and the recipe's Gradle tasks. Code and recipes are MIT. Weights, `.vmfb`, `.irpa` and native
+libraries are kept out by `.gitignore` and checked by the blueprints' boundary tests.
+
+== Materialize
+
+`./gradlew materializeCartridge -Pprofile=<your profile>` runs the recipe for the profile's
+target:
+
+. *fetch*: download through SKaiNET's data source, SHA-256 verified while streaming, into one
+  shared cache;
+. *convert*, *quantize*, *train*, *calibrate*: model-specific steps, where a blueprint has them;
+. *export*: the SKaiNET graph to StableHLO;
+. *compile*: StableHLO to the target with IREE, for Vulkan (SPIR-V), the ARM CPU
+  (`llvm-cpu`) or the Synaptics Torq NPU, in a pinned container;
+. *pack* and *sign*: descriptor, `artifacts/<role>/…` and a manifest signed with Ed25519, with
+  the key your profile names.
+
+An eager blueprint skips export and compile: SKaiNET runs the model on the device, and
+materialization fetches, measures, packs and signs.
+
+== Cartridge
+
+A `pack_dir`: the compiled graphs (`.vmfb`), the parameter archive (`.irpa`), the runtime
+library (`.so`), and a descriptor of spec v0.6. The descriptor's `performance` and `quality`
+come from the *measurements in your profile*, taken on your device, never from numbers in the
+blueprint. Its effective license is computed from what each artifact is derived from. The
+manifest verifies with the specification's `verify_manifest.py`.
+
+== On device
+
+The host verifies the manifest before it loads anything; the cartridge's Kotlin API only
+locates files. Each blueprint's README states how far it was verified. For example,
+`detection-yolov8-iree` passed its golden run on a Pixel 8a, and the German flavour of
+`asr-moonshine-v2-streaming-iree` was checked on a device against the cartridge built by hand
+before it.
+
+== Where to go next
+
+* xref:how-to/add-model.adoc[Add a new model as a blueprint].
+* The normative text: https://skainet-developers.github.io/SKaiNET-cartridge/skainet-cartridge/blueprints.html[Blueprints]
+  in the cartridge specification.
