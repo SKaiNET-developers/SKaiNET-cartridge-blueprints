@@ -7,14 +7,16 @@
 Open-source **blueprints** for [SKaiNET cartridges](https://github.com/SKaiNET-developers/SKaiNET-cartridge),
 and the reference **materializer** that turns a blueprint into a cartridge.
 
+A *cartridge* is a self-contained package that runs one model on one target: native runtime, model
+artifacts, capability descriptor, signed manifest. A **blueprint** is everything needed to build one —
+API and runtime *source*, a descriptor template and a machine-readable recipe — **without** the model
+weights and without compiled binaries. Turning a blueprint into a cartridge is *materialization*:
+
 ![Blueprint to cartridge: source, blueprint, materialize, cartridge, on device](docs/modules/ROOT/images/blueprint-to-cartridge.png)
 
 *The whole path at a glance; [From blueprint to cartridge](docs/modules/ROOT/pages/explanation/blueprint-to-cartridge.adoc) explains each stage.*
 
-A *cartridge* is a self-contained package that runs one model on one target: native runtime, model
-artifacts, capability descriptor, signed manifest. A **blueprint** is everything needed to build one —
-API and runtime *source*, a descriptor template and a machine-readable recipe — **without** the model
-weights and without compiled binaries. Turning a blueprint into a cartridge is *materialization*, step by step:
+The materialization, step by step:
 
 ```mermaid
 flowchart LR
