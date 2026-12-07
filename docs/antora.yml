@@ -1,0 +1,5 @@
+name: skainet-cartridge-blueprints
+title: SKaiNET Cartridge Blueprints
+version: ~
+nav:
+  - modules/ROOT/nav.adoc

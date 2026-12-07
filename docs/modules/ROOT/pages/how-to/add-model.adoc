@@ -1,0 +1,203 @@
+= Add a New Model as a Blueprint
+:description: The blueprint template: how to add a model to this repository the conventional way.
+
+Every blueprint follows one scheme, so adding a model is mostly mechanical and every blueprint
+looks the same. **`detection-yolov8-iree` is the reference instantiation for a compiled
+blueprint**: it is materialized end to end, verified on a device and published, and it is the
+module to copy. `generator-llama32-1b-skainet` shows the same shape for an *eager* blueprint,
+which runs the model with SKaiNET at run time instead of compiling it.
+
+A blueprint is the recipe and the source; it never contains weights, compiled graphs or built
+runtimes. The normative text is the cartridge specification,
+https://skainet-developers.github.io/SKaiNET-cartridge/skainet-cartridge/blueprints.html[Blueprints].
+Read the ground rules in `CONTRIBUTING.md` before you start.
+
+== Before you start
+
+* **The model must run in SKaiNET.** A compiled blueprint needs the graph in the SKaiNET DSL, so
+  that it can be exported to StableHLO. An eager blueprint needs the model family in
+  SKaiNET-transformers. If the family is not there yet, add it there first; see
+  _Add a New Model Family_ in the SKaiNET-transformers docs (`docs/modules/ROOT/pages/how-to/add-model.adoc`).
+* **Verify the weights' license at the publisher**, for the exact checkpoint and revision you
+  pin: the model card, its README, the publisher's repository. Do not infer it from the family.
+* **Pick a task profile** (`profiles/`): `yolo/v1`, `llm/v1` and `embedding/v1` exist. A new task
+  needs a new profile, and its contract comes from the specification first.
+
+== The template
+
+For a blueprint `<task>-<model>-<runtime>` (module `blueprints/<id>`, Kotlin package
+`sk.ainet.cartridge.<task>.<model>`):
+
+[cols="1,2,2",options="header"]
+|===
+| Concern | File | YOLOv8 example
+| The recipe | `blueprint.json`: descriptor template, pinned sources, toolchain, targets, steps, outputs, verification | `blueprint.json`
+| Recipe tasks | `build.gradle.kts`: one Gradle task per step, each result registered with `blueprint.product(...)` | `convertOnnx`, `exportStableHlo`, `parameters`, `compile`, `extractRuntime`
+| Kotlin API | `src/commonMain`: the engine that implements the task profile | `YoloV8Engine` (`yolo/v1`)
+| Model graph (compiled only) | `src/commonMain/.../model/<Model>.kt`, in the SKaiNET DSL, owned by the blueprint | `model/YoloV8.kt`
+| Pack locator | `PackDir.kt`: reads `descriptor.json`, finds `artifacts/<role>/...`; verifies nothing | `PackDir`
+| Export tool (compiled only) | its own JVM compilation (`src/jvmExport`), so the library never carries the compiler | `YoloV8ExportCli`, `YoloV8ParityCli`
+| Runtime binding | `src/androidMain` (or the platform the runtime ships for) | `YoloV8Cartridge.android.kt` over `IreeModuleRunner`
+| Spec boundary | `src/jvmTest/.../BlueprintBoundaryTest.kt` | the spec's MUST NOTs on the module's own tree
+| Example profile | `profiles/example.<target>.json`, with no measurements and no license acceptance | `profiles/example.cpu-arm64.json`
+| Guide | `README.md`: status, the step-by-step guide, verification, licensing | `README.md`
+|===
+
+The `<runtime>` part of the id names how the cartridge runs: `iree` (compiled with IREE),
+`skainet` (eager SKaiNET), `torq` (compiled for the Synaptics Torq NPU).
+
+== The steps, using YOLOv8 as the worked example
+
+=== 1. Module skeleton
+
+Copy `blueprints/detection-yolov8-iree` (compiled) or `blueprints/generator-llama32-1b-skainet`
+(eager), rename the package, and add the module to `settings.gradle.kts`:
+
+[source,kotlin]
+----
+include(":blueprints:<id>")
+----
+
+Remove what the new model does not need before you add anything. Keep `explicitApi()`.
+
+=== 2. Pin the sources
+
+Every file the recipe downloads is a `sources` entry: a commit id as `revision`, never a branch;
+a SHA-256 digest and size per file; the license and a `license_url` pinned to the same revision;
+and `redistribution` (`allowed`, `restricted` or `acceptance-required`).
+
+[source,json]
+----
+{
+  "name": "weights",
+  "role": "weights",
+  "uri": "hf://Ultralytics/YOLOv8",
+  "revision": "27f858f2dc238503a66ce10248cf7ec71a3ded5d",
+  "files": [
+    { "path": "yolov8n.pt", "digest": "sha256:31e20dde…", "size": 6534387 }
+  ],
+  "license": "AGPL-3.0",
+  "license_url": "https://huggingface.co/Ultralytics/YOLOv8/blob/27f858f2…/README.md",
+  "redistribution": "restricted"
+}
+----
+
+A license that must be accepted is `acceptance-required`. The materializer then stops before any
+download until a profile records the acceptance. A blueprint never records it.
+
+=== 3. The descriptor template
+
+`descriptor_template` states what the cartridge *is*: family, model, modality, task, the `io`
+contract and the `attributes` the adapter reads (labels, thresholds, input layout, the task
+profile). It must not contain `id`, `version`, `license`, `target`, `performance` or `quality`.
+The materializer fills those in from the profile and from the measurements, never from the
+blueprint.
+
+The `io` shapes are the contract between the compiled graph and the Kotlin adapter. State them
+exactly, and test them (step 8).
+
+=== 4. Toolchain and targets
+
+* **`toolchain`** names every tool the steps use, with a version; container images are pinned by
+  digest. For YOLOv8 that is `ultralytics` (convert only, never shipped), `skainet`, `iree-tools`,
+  `iree-android-runtime` and `blueprint-plugin`.
+* **`targets`** are a hardware class and an ABI, never a device or product name. `params` carry
+  what the steps need (YOLOv8: `backend`, `iree_target`, `device`, `input_size`), and
+  `requirements.needs_accelerator` agrees with whether the target names an accelerator. A
+  variant with a different input size is a different target with `descriptor_overrides`
+  (YOLOv8's `vulkan-arm64-320`).
+
+=== 5. Steps as Gradle tasks
+
+The `steps` of `blueprint.json` describe the recipe, and `build.gradle.kts` implements it. The
+plugin owns `fetch`, `pack` and `sign`; every other step is an ordinary Gradle task in the
+module. Each task's result is registered under the name the steps and `outputs` use:
+
+[source,kotlin]
+----
+val selected = blueprint.target                       // the profile's target and its params
+
+val compile = tasks.register<IreeCompileTask>("compile") {
+    image.set(selected.map { it.image("iree-tools") })
+    input.set(exportDir.map { it.file("yolov8n.mlir") })
+    backend.set(selected.map { it.param("backend") })
+    target.set(selected.map { it.param("iree_target") })
+    parameterScope.set("model")
+    output.set(work.zip(selected) { w, t -> w.file("compile/${t.id}/yolov8n.vmfb") })
+}
+blueprint.product("yolov8n-vmfb", compile.flatMap { it.output })
+----
+
+Reuse what the plugin offers before writing a task:
+
+* `blueprint.sourceFile(source, path)`: a fetched, verified file as a task input;
+* `blueprint.inputFile(name)`: a declared input (a label set, a dataset) given by the profile;
+* `IreeCompileTask`, `IreeExportParametersTask`: the IREE tools in the pinned container;
+* `HostGatherTask`: moves a decoder's token-embedding lookup to the host.
+
+A tool that is not Kotlin (YOLOv8's PyTorch-to-ONNX converter) runs in its pinned container and
+only converts; its output is read, never shipped. The native runtime is a released artifact
+(YOLOv8 extracts `libskainet_iree_module.so` from the SKaiNET-transformers runtime AAR). A
+blueprint contains no C sources.
+
+An eager blueprint has fewer steps: `fetch`, a `measure` smoke run, `pack` and `sign`. The
+model is loaded by SKaiNET-transformers at run time.
+
+=== 6. Outputs
+
+`outputs` maps each product to its place in the pack and states what it is derived from. That
+is how the effective license of the cartridge is computed:
+
+[source,json]
+----
+{ "from": "yolov8n-vmfb", "role": "model",   "path": "artifacts/model/yolov8n.vmfb",  "derived_from": ["weights"] },
+{ "from": "params-irpa",  "role": "weights", "path": "artifacts/weights/params.irpa", "derived_from": ["weights"] },
+{ "from": "runtime-so",   "role": "runtime", "path": "artifacts/runtime/libskainet_iree_module.so", "derived_from": [] }
+----
+
+=== 7. The Kotlin API
+
+* **The engine** implements the task profile, and does everything around the tensor function in
+  common code: YOLOv8's `YoloV8Engine` letterboxes the image, runs the head, decodes it, applies
+  NMS and maps boxes back to source pixels. Settings come from the descriptor's `attributes`,
+  not from host code.
+* **`PackDir`** only locates files and reads the descriptor. Verifying the manifest before load
+  is the host's job, per the specification's threat model.
+* **The runtime binding** lives in the source set of the platform the runtime ships for.
+
+=== 8. The gate: before calling the blueprint "verified"
+
+* **`BlueprintBoundaryTest`**, adapted from YOLOv8: no weights, compiled models or built runtimes
+  in the tree; no C sources; no application, device or organization vocabulary in main code;
+  sources pinned by commit and digest, with `license_url` on the same revision; every container
+  image pinned by digest; the descriptor template's `io` shapes match the adapter; the example
+  profile claims no measurement and no acceptance.
+* **`PackDirTest`** on a synthetic pack: settings read, files located, a missing file reported by
+  name.
+* **Verification entries** in `blueprint.json`, each run and reported in the README:
+  host parity of the exported graph against a reference (YOLOv8: the head against ONNX Runtime,
+  relative tolerance 0.01, identical boxes after NMS), and a golden run on a device through the
+  public API.
+* **`./gradlew blueprintValidate`** passes, and `./gradlew build` passes for the whole repository.
+
+=== 9. Guide, index and changelog
+
+* `README.md` of the blueprint, with the outline of YOLOv8's: status, what you will build,
+  prerequisites, one section per step with its command, verification, use from an app,
+  licensing, reproducibility. Report the measured status honestly; "recipe runs on the host"
+  and "verified on a device" are different statements.
+* A row in the table of the repository `README.md`.
+* An entry in `CHANGELOG.md` under the next release.
+
+== Materialize it
+
+[source,bash]
+----
+./gradlew :blueprints:<id>:blueprintValidate
+./gradlew :blueprints:<id>:blueprintFetch       -Pprofile=profiles/mine.json
+./gradlew :blueprints:<id>:materializeCartridge -Pprofile=profiles/mine.json
+----
+
+`profiles/mine.json` is your copy of the example profile, with your target and signing key
+reference. Add `measurements` only once you have measured, and record a license acceptance only
+if you have accepted it yourself.

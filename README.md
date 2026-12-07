@@ -48,7 +48,7 @@ Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartri
 | [`blueprints/generator-lfm25-350m-iree/`](blueprints/generator-lfm25-350m-iree/) | Complete cached LFM2.5-350M StableHLO/IREE Vulkan generation at context64, with the same shared profile/runtime | Source pipeline and provisional staging; complete GPU target qualification pending, materialization fails closed |
 | [`blueprints/generator-lfm25-350m-torq/`](blueprints/generator-lfm25-350m-torq/) | Text generation, LFM2.5-350M, one decode step per call on the Synaptics Torq NPU (Q8_0 projections and Q4_0 head as block-quant matmuls, bf16, one dispatch) — Kotlin Multiplatform API for the host side of the step (JVM, Linux), recipe (weights: LFM Open License v1.0, acceptance required) | step compiled and run on an SL2610 (533 ms per step, top-1 equal to FP32); end-to-end materialization needs your license acceptance |
 | [`profiles/yolo-v1/`](profiles/yolo-v1/) | The `yolo/v1` task-profile contract (copy of the spec's normative types until they are published) | working, on Maven Central |
-| `docs/` | Model-specific guides: download, convert, quantize, compile | planned |
+| [`docs/`](docs/modules/ROOT/pages/) | How-to guides (Antora): [add a new model as a blueprint](docs/modules/ROOT/pages/how-to/add-model.adoc) | first guide written; model-specific guides planned |
 
 Two libraries and the materializer plugin are published to
 [Maven Central](https://central.sonatype.com/namespace/sk.ainet.cartridge) — code only: packs are
