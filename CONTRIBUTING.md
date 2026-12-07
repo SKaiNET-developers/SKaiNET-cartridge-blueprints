@@ -6,6 +6,9 @@ specification they implement lives in [SKaiNET-cartridge](https://github.com/SKa
 
 ## Ground rules for a blueprint
 
+Adding a model? Follow [Add a new model as a blueprint](docs/modules/ROOT/pages/how-to/add-model.adoc); it walks
+through the template with `detection-yolov8-iree` as the worked example.
+
 These are the spec's MUST NOTs, restated because they are the easiest to break by accident:
 
 - **No weights, no compiled models, no built runtimes** — nothing of manifest role `weights`, `model` or a built

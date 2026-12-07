@@ -1,0 +1,2 @@
+* How-to
+** xref:how-to/add-model.adoc[Add a new model as a blueprint]
