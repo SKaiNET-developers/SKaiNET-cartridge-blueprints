@@ -63,6 +63,9 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.serialization.json)   // BlueprintBoundaryTest reads blueprint.json
+        }
     }
 }
 
@@ -72,4 +75,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest>().co
     // Packed Q4_K_M weights are mapped, but the KV cache and activations are heap tensors.
     maxHeapSize = "4g"
     environment("LLAMA32_MODEL_DIR", providers.gradleProperty("llama32ModelDir").orNull ?: "")
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("blueprint.dir", layout.projectDirectory.asFile.absolutePath)
 }

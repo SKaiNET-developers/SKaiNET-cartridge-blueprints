@@ -63,3 +63,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest>().co
     environment("LEAF_MODEL_DIR", providers.gradleProperty("leafModelDir").orNull ?: "")
     environment("REGENERATE_GOLDENS", providers.gradleProperty("regenerateGoldens").orNull ?: "")
 }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("blueprint.dir", layout.projectDirectory.asFile.absolutePath)
+}

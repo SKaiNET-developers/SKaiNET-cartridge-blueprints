@@ -14,6 +14,13 @@ The cartridge specification has its own
   safetensors path of skainet-transformers (SKaiNET-transformers #483, fixed in 0.67.0). Every decode of this
   cartridge changes, so a cartridge materialized from 0.1.0 does not behave like one from 0.2.0. The cartridge
   no longer pins the RoPE base by hand; the config parser reads `rope_theta` now.
+- `generator-llama32-1b-skainet`: `profiles/example.jvm.json` no longer ships a `license_acceptance` record. The
+  license gate matches `source` and `license` only, so the placeholder let the example profile download the
+  weights without anyone accepting the Llama 3.2 Community License. The README shows the record to add to your
+  own profile.
+- `embedding-leaf-skainet`, `generator-llama32-1b-skainet` and `generator-smollm2-skainet` have a
+  `BlueprintBoundaryTest`, like the other blueprints. The sources of `embedding-leaf-skainet` and
+  `generator-smollm2-skainet` state their `license_url` (the model card at the pinned revision).
 
 ## 0.4.0 (2026-12-03)
 
