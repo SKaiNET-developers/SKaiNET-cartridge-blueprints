@@ -1,0 +1,219 @@
+{
+  "spec_version": "0.6",
+  "kind": "blueprint",
+  "id": "retrieval-turbovec-skainet",
+  "version": "0.1.0",
+  "description": "Frozen, search-only TurboQuant vector index served by SKaiNET's Kotlin port of turbovec (skainet-index-turbovec) behind the Cartridge Runtime ABI, as a Kotlin/Native library. One call takes float32 query embeddings and returns the top-k ids and scores. The pack layout, the index file and both encodings are those of retrieval-turbovec-rust: the two runtimes serve the same index artifact.",
+  "license": "MIT",
+  "descriptor_template": {
+    "family": "turboquant-index",
+    "execution_mode": "native",
+    "modality": "sensor",
+    "task": "retrieval",
+    "io": {
+      "mode": "batch",
+      "input": {
+        "dtype": "float32",
+        "shape": [
+          null,
+          256
+        ]
+      },
+      "output": {
+        "dtype": "topk-record-le",
+        "shape": [
+          null,
+          10
+        ],
+        "output_schema": {
+          "description": "nq x top_k records, 12 bytes each, little-endian. Unfilled slots: id = 2^64-1, score = -inf.",
+          "record": [
+            {
+              "name": "id",
+              "dtype": "uint64"
+            },
+            {
+              "name": "score",
+              "dtype": "float32"
+            }
+          ]
+        }
+      }
+    },
+    "attributes": {
+      "top_k": 10,
+      "embedding_dimensions": 256,
+      "bit_width": 4,
+      "index_artifact": "artifacts/other/index.tvim",
+      "runtime_hint": {
+        "runtime": "skainet-index-turbovec",
+        "version": "0.67.0-vector-index-SNAPSHOT",
+        "language": "kotlin",
+        "note": "Kotlin/Native shared library. modality is `sensor` only because the enum has no value for a vector input; top_k and the dimension are fixed per pack because the ABI has no per-call options."
+      }
+    }
+  },
+  "sources": [
+    {
+      "name": "cartridge-abi",
+      "role": "runtime",
+      "uri": "https://raw.githubusercontent.com/SKaiNET-developers/SKaiNET-cartridge/6af660ac9ba6a1bd4501cf075083cbeb59dbed25",
+      "revision": "6af660ac9ba6a1bd4501cf075083cbeb59dbed25",
+      "files": [
+        {
+          "path": "cartridge-abi/include/cartridge_abi.h",
+          "digest": "sha256:fd4ce87e1acb2c19b68dc17f02d76a48becba5ec7f2564b8b8b5a6e6fe0a9988",
+          "size": 8724
+        }
+      ],
+      "license": "MIT",
+      "license_url": "https://github.com/SKaiNET-developers/SKaiNET-cartridge/blob/6af660ac9ba6a1bd4501cf075083cbeb59dbed25/LICENSE",
+      "redistribution": "allowed"
+    }
+  ],
+  "toolchain": {
+    "blueprint-plugin": {
+      "version": "0.1.0",
+      "coordinates": "sk.ainet.cartridge.blueprint"
+    },
+    "kotlin-native": {
+      "version": "2.4.21",
+      "coordinates": "org.jetbrains.kotlin.multiplatform",
+      "description": "Compiles and links the ABI library (16 ctg_* functions) for linux-x86_64 from :runtimes:turbovec-skainet and this module's Kotlin API. The Kotlin dependencies come from Maven, pinned by version only, not by this blueprint's sources."
+    },
+    "skainet-index-turbovec": {
+      "version": "0.67.0-vector-index-SNAPSHOT",
+      "coordinates": "sk.ainet.core:skainet-index-turbovec",
+      "description": "SKaiNET's Kotlin port of turbovec 1.1.2. Unreleased: a snapshot from the local Maven repository. Used by the runtime and by the index builder."
+    }
+  },
+  "targets": [
+    {
+      "id": "cpu-x86-64",
+      "target": {
+        "hardware": "x86_64 CPU (scalar scan kernel; Kotlin/Native has no SIMD kernel yet)",
+        "abi": "linux-x86_64",
+        "accelerator": "none"
+      },
+      "requirements": {
+        "needs_accelerator": false,
+        "os": {
+          "name": "linux"
+        }
+      }
+    }
+  ],
+  "reference_measurements": [
+    {
+      "target": "cpu-x86-64",
+      "measured_on": "Intel Core i7-9750H laptop, x86_64 Linux, on-device run through ctypes, 2026-12-08",
+      "performance": {
+        "latency_p50_ms": 0.7105,
+        "latency_p95_ms": 0.7708,
+        "latency_scope": "one ctg_infer call with one 256-d query against 5000 vectors, call to return",
+        "methodology": "blueprints/retrieval-turbovec-rust/tools/measure.py"
+      },
+      "quality": {
+        "metric": "recall_at_10",
+        "value": 0.792,
+        "dataset": "synthetic Gaussian, 5000 x 256, 200 queries (tools/make_sample_corpus.py)",
+        "dataset_digest": "sha256:67cdc4f546716bba6e9aacc426c0af832040b01f5408f533f5dd2c3cef892f14",
+        "harness": "tools/measure.py: ids from ctg_infer vs exact cosine search"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "corpus",
+      "description": "The vectors to index: row-major little-endian float32, n x embedding_dimensions. Row i gets id i.",
+      "role": "other",
+      "required": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch",
+      "kind": "fetch",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "cartridge-abi"
+      ],
+      "produces": [
+        "abi-header"
+      ],
+      "description": "cartridge_abi.h at the pinned commit, SHA-256 verified."
+    },
+    {
+      "id": "build-runtime",
+      "kind": "build-runtime",
+      "tool": "kotlin-native",
+      "uses": [
+        "abi-header"
+      ],
+      "produces": [
+        "native-runtime"
+      ],
+      "per_target": true,
+      "description": "linkCartridgeReleaseSharedLinuxX64 of :runtimes:turbovec-skainet, with the resolved descriptor's bytes embedded for ctg_descriptor_json."
+    },
+    {
+      "id": "build-index",
+      "kind": "quantize",
+      "tool": "skainet-index-turbovec",
+      "uses": [
+        "corpus"
+      ],
+      "produces": [
+        "index"
+      ],
+      "params": {
+        "bit_width": "attributes.bit_width",
+        "dim": "attributes.embedding_dimensions"
+      },
+      "description": "BuildIndex (JVM): normalize, rotate, Lloyd-Max quantize and pack the corpus into one frozen index file, byte for byte the file the Rust build_index writes."
+    },
+    {
+      "id": "pack",
+      "kind": "pack",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "native-runtime",
+        "index"
+      ],
+      "produces": [
+        "pack-dir"
+      ],
+      "description": "descriptor.json + manifest.json + artifacts/<role>/..."
+    },
+    {
+      "id": "sign",
+      "kind": "sign",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "pack-dir"
+      ],
+      "produces": [
+        "manifest"
+      ],
+      "description": "Ed25519 over the canonical manifest, key from the profile."
+    }
+  ],
+  "outputs": [
+    {
+      "from": "native-runtime",
+      "role": "runtime",
+      "path": "artifacts/runtime/libturbovec_skainet_cartridge.so",
+      "derived_from": [
+        "cartridge-abi"
+      ]
+    },
+    {
+      "from": "index",
+      "role": "other",
+      "path": "artifacts/other/index.tvim",
+      "derived_from": [
+        "corpus"
+      ]
+    }
+  ]
+}

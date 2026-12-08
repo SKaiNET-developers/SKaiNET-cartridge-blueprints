@@ -8,6 +8,14 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- New, as a spike: `retrieval-turbovec-rust` and `retrieval-turbovec-skainet`, two blueprints for one pack: a frozen
+  TurboQuant vector index behind the Runtime ABI, queries in, top-k ids and scores out. The first runtime is the
+  upstream Rust library turbovec with a glue crate (`runtimes/turbovec-rust`), the first blueprint here whose
+  runtime is not Kotlin. The second is SKaiNET's Kotlin port as a Kotlin/Native library
+  (`runtimes/turbovec-skainet`). For the same corpus both recipes write the same index file, and both packs pass
+  one golden query set (`tools/golden.py`). The Rust blueprint breaks the house rules on purpose and lists how; the
+  Kotlin one needs `skainet-index-turbovec`, which is not released, and is part of the build only with
+  `-PturbovecIndexVersion=<version>`.
 - `generator-smollm2-skainet` 0.2.0: built against skainet-transformers and SKaiNET 0.67.0 (from 0.57.1 and
   0.57.0). The golden transcript is now "The capital of France is Paris.", token for token what Hugging Face
   transformers decodes. The old golden, "The capital of France", was the output of a RoPE pairing bug in the
