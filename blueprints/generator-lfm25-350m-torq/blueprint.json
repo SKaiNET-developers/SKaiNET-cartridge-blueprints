@@ -398,6 +398,20 @@
       ]
     }
   ],
+  "verification": [
+    {
+      "id": "device-step-parity",
+      "kind": "parity",
+      "on_device": true,
+      "description": "One decode step on the board at a fixed position with a partly filled cache: the same top-1 token as the FP32 model, and the cosine of the logits to the FP32 model recorded. On an SL2610 with Torq 2.3.0, position 5: cosine 0.996, same top-1, 9 of the top 10 shared (reference_measurements)."
+    },
+    {
+      "id": "greedy-golden",
+      "kind": "golden",
+      "on_device": true,
+      "description": "Pending: a committed greedy transcript of a fixed prompt, decoded on the board through the cartridge's native library, asserted token for token."
+    }
+  ],
   "reference_measurements": [
     {
       "target": "torq-sl26xx",

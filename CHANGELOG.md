@@ -14,6 +14,9 @@ The cartridge specification has its own
   safetensors path of skainet-transformers (SKaiNET-transformers #483, fixed in 0.67.0). Every decode of this
   cartridge changes, so a cartridge materialized from 0.1.0 does not behave like one from 0.2.0. The cartridge
   no longer pins the RoPE base by hand; the config parser reads `rope_theta` now.
+- `asr-moonshine-v2-streaming-iree`, `asr-whisper-iree`, `generator-lfm25-350m-torq` and
+  `generator-llama32-1b-skainet` state their `verification` entries: the checks their READMEs already describe,
+  and the ones still pending, marked as such. No artifact changes.
 - `generator-llama32-1b-skainet`: `profiles/example.jvm.json` no longer ships a `license_acceptance` record. The
   license gate matches `source` and `license` only, so the placeholder let the example profile download the
   weights without anyone accepting the Llama 3.2 Community License. The README shows the record to add to your

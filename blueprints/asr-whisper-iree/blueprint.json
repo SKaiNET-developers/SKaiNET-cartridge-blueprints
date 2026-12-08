@@ -499,5 +499,26 @@
       "path": "artifacts/runtime/libskainet_whisper_session.so",
       "derived_from": []
     }
+  ],
+  "verification": [
+    {
+      "id": "host-vmfb-greedy",
+      "kind": "parity",
+      "on_device": false,
+      "tolerance": 0.001,
+      "description": "The exported graphs of the de flavor, compiled for llvm-cpu on the host: encoder features against the reference pipeline's within the tolerance (1 - cosine; measured 0.99999), and the greedy tokens of the reference clip equal to the reference decode. SKaiNET-transformers WhisperVmfbParityTest."
+    },
+    {
+      "id": "detokenizer-golden",
+      "kind": "golden",
+      "on_device": false,
+      "description": "The reference greedy token ids decode, with the pinned tokenizer.json of the de flavor, to the reference transcript: WhisperTokenizerTest (jvmTest, once blueprintFetch has run)."
+    },
+    {
+      "id": "device-tokens",
+      "kind": "golden",
+      "on_device": true,
+      "description": "On the target, the runtime reproduces the reference greedy tokens of the 4 s German reference clip. Checked on an arm32 Android device, encoder on a Mali GPU and decoder on the CPU (README, Verification)."
+    }
   ]
 }

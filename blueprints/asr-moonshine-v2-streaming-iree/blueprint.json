@@ -766,6 +766,20 @@
       "flavor": "de"
     }
   ],
+  "verification": [
+    {
+      "id": "reference-cartridge",
+      "kind": "golden",
+      "on_device": true,
+      "description": "On the target, the partials and finals of fixed German clips are identical, word for word, to those of the cartridge built by the earlier script-driven flow from the same checkpoint revision; the parameter archive, dec_embed.bin and vocab.bin are byte-identical to it. Checked 2026-09-22 on vulkan-armv7 (arm32, Mali GPU, 80 ms chunks) with a 1.24 s and a 4.0 s clip (README, Reproducibility)."
+    },
+    {
+      "id": "npu-graph-parity",
+      "kind": "parity",
+      "on_device": true,
+      "description": "torq-sl26xx and sl26xx-cpu-int8 only: each graph placed on the NPU or quantized to int8 against its own f32 graph on the same board (cosine), and the finals of the 12 test clips identical to the f32 cartridge's. On an SL2610 with Torq 2.3.0: frontend 0.99996, encoder 0.9995, 12 of 12 finals identical (README, the SL26xx targets)."
+    }
+  ],
   "reference_measurements": [
     {
       "target": "vulkan-armv7",
