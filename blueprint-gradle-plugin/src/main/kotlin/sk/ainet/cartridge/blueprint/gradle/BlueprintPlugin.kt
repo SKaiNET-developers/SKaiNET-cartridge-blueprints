@@ -28,9 +28,11 @@ import javax.inject.Inject
 import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.LicenseGate
+import sk.ainet.cartridge.blueprint.core.Loaded
 import sk.ainet.cartridge.blueprint.core.Materializer
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
+import sk.ainet.cartridge.blueprint.model.Blueprint
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.data.source.JvmDataSourceResolver
 import java.io.File
@@ -67,6 +69,13 @@ abstract class BlueprintExtension @javax.inject.Inject constructor(private val p
      * `<dir>/<source name>/<file path>` — a link into the shared cache. Default: `build/blueprint/sources`.
      */
     abstract val sourceLinksDir: DirectoryProperty
+
+    /**
+     * The profiles `blueprintValidateExamples` checks, and with it `check` and `build`.
+     * Default: every `profiles/example*.json` of the project, the profiles a blueprint commits
+     * as documentation. A profile of your own in `profiles/` is not checked unless it is added here.
+     */
+    abstract val exampleProfiles: ConfigurableFileCollection
 
     internal abstract val productPaths: MapProperty<String, String>
     internal abstract val productFiles: ConfigurableFileCollection
@@ -190,6 +199,19 @@ class BlueprintPlugin : Plugin<Project> {
             profileFile.set(ext.profileFile)
         }
 
+        ext.exampleProfiles.from(
+            project.fileTree(project.layout.projectDirectory.dir("profiles")) { include("example*.json") },
+        )
+        val validateExamples = project.tasks.register("blueprintValidateExamples", BlueprintValidateExamplesTask::class.java) {
+            group = GROUP
+            description = "Validates blueprint.json and every example profile against the cartridge-spec schemas. Part of check."
+            blueprintFile.set(ext.blueprintFile)
+            profiles.from(ext.exampleProfiles)
+        }
+        // `check` exists once a base, Kotlin or Java plugin is applied; an example profile that no
+        // longer fits its blueprint or the profile schema then fails `./gradlew build`.
+        project.tasks.matching { it.name == "check" }.configureEach { dependsOn(validateExamples) }
+
         val fetch = project.tasks.register("blueprintFetch", BlueprintFetchTask::class.java) {
             group = GROUP
             description = "Checks license acceptance, then fetches the blueprint's sources and verifies every digest."
@@ -247,13 +269,45 @@ abstract class BlueprintValidateTask : DefaultTask() {
     fun validate() = materializing {
         val blueprint = Documents.blueprint(blueprintFile.get().asFile)
         logger.lifecycle("blueprint ${blueprint.value.id}@${blueprint.value.version}: valid (${blueprint.fileDigest})")
-        profileFile.orNull?.asFile?.let { file ->
-            val profile = Documents.profile(file)
-            Documents.requireMatch(blueprint, profile)
-            blueprint.value.target(profile.value.target)
-            Selection.sources(blueprint.value, profile.value)
-            logger.lifecycle("profile ${file.name}: valid, target '${profile.value.target}' → cartridge " +
-                "${DescriptorResolver.cartridgeId(blueprint.value, profile.value)}@${profile.value.cartridge.version}")
+        profileFile.orNull?.asFile?.let { file -> logger.lifecycle(validProfileLine(blueprint, file)) }
+    }
+}
+
+/**
+ * Checks one profile against the profile schema and against its blueprint (id, version, target,
+ * flavors), and returns the line to log. Throws [MaterializationException] when it does not fit.
+ */
+internal fun validProfileLine(blueprint: Loaded<Blueprint>, file: File): String {
+    val profile = Documents.profile(file)
+    Documents.requireMatch(blueprint, profile)
+    blueprint.value.target(profile.value.target)
+    Selection.sources(blueprint.value, profile.value)
+    return "profile ${file.name}: valid, target '${profile.value.target}' → cartridge " +
+        "${DescriptorResolver.cartridgeId(blueprint.value, profile.value)}@${profile.value.cartridge.version}"
+}
+
+/** Validates the blueprint and every example profile, and reports all profiles that fail, not only the first. */
+@DisableCachingByDefault(because = "Validation only")
+abstract class BlueprintValidateExamplesTask : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val blueprintFile: RegularFileProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val profiles: ConfigurableFileCollection
+
+    @TaskAction
+    fun validate() {
+        val blueprint = materializing { Documents.blueprint(blueprintFile.get().asFile) }
+        val failures = mutableListOf<String>()
+        for (file in profiles.files.sortedBy { it.name }) {
+            try {
+                logger.lifecycle(validProfileLine(blueprint, file))
+            } catch (e: MaterializationException) {
+                failures += "${file.name}: ${e.message}"
+            }
+        }
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "Example profiles of blueprint ${blueprint.value.id}@${blueprint.value.version} are not valid:\n" +
+                    failures.joinToString("\n") { "  - $it" },
+            )
         }
     }
 }
