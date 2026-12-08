@@ -42,6 +42,20 @@ SKaiNET model cache `~/.cache/skainet/models/unsloth_Llama-3.2-1B-Instruct-GGUF`
 `LLAMA32_MODEL_DIR` points. Weights are **never in git** and never on Maven; the source is
 `redistribution: "acceptance-required"` — the **Llama 3.2 Community License** is yours to
 accept (the materializer stops before any download until the profile records that acceptance).
+`profiles/example.jvm.json` records none. If you accept the terms, add the record to your own profile:
+
+```json
+"license_acceptance": [
+  {
+    "source": "llama32-1b-instruct-gguf",
+    "license": "Llama 3.2 Community License",
+    "terms_url": "https://www.llama.com/llama3_2/license/",
+    "accepted_by": "<you or your organization>",
+    "accepted_at": "<the date you accepted>"
+  }
+]
+```
+
 Tests skip loudly when the checkpoint is missing.
 
 ## Verification
