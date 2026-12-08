@@ -92,6 +92,7 @@
         }
       ],
       "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/blob/12fd25f77366fa6b3b4b768ec3050bf629380bac/README.md",
       "redistribution": "allowed"
     }
   ],

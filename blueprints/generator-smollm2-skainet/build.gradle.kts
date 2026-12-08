@@ -55,6 +55,9 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.serialization.json)   // BlueprintBoundaryTest reads blueprint.json
+        }
     }
 }
 
@@ -66,4 +69,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest>().co
     maxHeapSize = "4g"
     environment("SMOLLM2_MODEL_DIR", providers.gradleProperty("smollm2ModelDir").orNull ?: "")
     environment("REGENERATE_GOLDENS", providers.gradleProperty("regenerateGoldens").orNull ?: "")
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("blueprint.dir", layout.projectDirectory.asFile.absolutePath)
 }

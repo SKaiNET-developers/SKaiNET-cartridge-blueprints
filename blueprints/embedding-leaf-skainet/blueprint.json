@@ -89,6 +89,7 @@
         }
       ],
       "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/MongoDB/mdbr-leaf-ir/blob/4262131b32c3182bd06e67e92ae69d7bd66e0c5c/README.md",
       "redistribution": "allowed"
     }
   ],

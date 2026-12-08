@@ -17,6 +17,18 @@ The cartridge specification has its own
 - `asr-moonshine-v2-streaming-iree`, `asr-whisper-iree`, `generator-lfm25-350m-torq` and
   `generator-llama32-1b-skainet` state their `verification` entries: the checks their READMEs already describe,
   and the ones still pending, marked as such. No artifact changes.
+- `generator-llama32-1b-skainet`: `profiles/example.jvm.json` no longer ships a `license_acceptance` record. The
+  license gate matches `source` and `license` only, so the placeholder let the example profile download the
+  weights without anyone accepting the Llama 3.2 Community License. The README shows the record to add to your
+  own profile.
+- `embedding-leaf-skainet`, `generator-llama32-1b-skainet` and `generator-smollm2-skainet` have a
+  `BlueprintBoundaryTest`, like the other blueprints. The sources of `embedding-leaf-skainet` and
+  `generator-smollm2-skainet` state their `license_url` (the model card at the pinned revision).
+- Plugin: the new task `blueprintValidateExamples` validates `blueprint.json` and every `profiles/example*.json`
+  of a blueprint, and reports all profiles that fail. `check` depends on it, so `./gradlew build` fails on an
+  example profile that no longer fits the profile schema or its blueprint. `blueprint { exampleProfiles }`
+  changes which files count. Two example profiles had lacked `spec_version` and `kind` without any build
+  noticing.
 
 ## 0.4.0 (2026-12-03)
 

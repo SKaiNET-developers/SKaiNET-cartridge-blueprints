@@ -179,6 +179,9 @@ is how the effective license of the cartridge is computed:
   relative tolerance 0.01, identical boxes after NMS), and a golden run on a device through the
   public API.
 * **`./gradlew blueprintValidate`** passes, and `./gradlew build` passes for the whole repository.
+  `build` runs `blueprintValidateExamples`, which checks every `profiles/example*.json` against the
+  profile schema and against the blueprint's id, version, targets and flavors. When you change the
+  blueprint's version, update its example profiles in the same commit.
 
 === 9. Guide, index and changelog
 
