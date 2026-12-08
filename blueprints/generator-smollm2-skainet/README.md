@@ -55,7 +55,11 @@ ids and text. commonTest asserts it token-for-token on every compiled target: gr
 admits no tolerance budget, so the JVM (`jdk.incubator.vector`) and macosArm64 (Accelerate)
 backends provably run one decode (a stricter claim than the embedding cartridges' 2e-3/dim).
 The golden answer is the 135M model's honest greedy output — small-model quality is what hosts
-gate on, never something a cartridge hides. Regenerate deliberately with:
+gate on, never something a cartridge hides. It is "The capital of France is Paris.", the same
+seven tokens Hugging Face transformers produces for this checkpoint. Blueprint 0.1.0 pinned
+"The capital of France" instead: skainet-transformers before 0.67.0 applied the GGUF RoPE
+pairing to Hugging Face weight rows (SKaiNET-transformers #483), and the golden had been recorded
+from that output. Regenerate deliberately with:
 
 ```bash
 ./gradlew :blueprints:generator-smollm2-skainet:jvmTest -PregenerateGoldens=true --tests "*GoldenRegenerator*"

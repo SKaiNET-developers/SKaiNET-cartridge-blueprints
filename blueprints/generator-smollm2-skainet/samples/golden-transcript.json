@@ -3,6 +3,6 @@
   "decode": "greedy, max_tokens 24, eos 2",
   "messages": [{"role": "user", "content": "What is the capital of France?"}],
   "finish_reason": "STOP",
-  "tokens": [504, 3575, 282, 4649],
-  "text": "The capital of France"
+  "tokens": [504, 3575, 282, 4649, 314, 7042, 30],
+  "text": "The capital of France is Paris."
 }
