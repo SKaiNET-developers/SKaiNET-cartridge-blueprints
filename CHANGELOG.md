@@ -21,6 +21,11 @@ The cartridge specification has its own
 - `embedding-leaf-skainet`, `generator-llama32-1b-skainet` and `generator-smollm2-skainet` have a
   `BlueprintBoundaryTest`, like the other blueprints. The sources of `embedding-leaf-skainet` and
   `generator-smollm2-skainet` state their `license_url` (the model card at the pinned revision).
+- Plugin: the new task `blueprintValidateExamples` validates `blueprint.json` and every `profiles/example*.json`
+  of a blueprint, and reports all profiles that fail. `check` depends on it, so `./gradlew build` fails on an
+  example profile that no longer fits the profile schema or its blueprint. `blueprint { exampleProfiles }`
+  changes which files count. Two example profiles had lacked `spec_version` and `kind` without any build
+  noticing.
 
 ## 0.4.0 (2026-12-03)
 
