@@ -133,6 +133,53 @@ class MaterializeFunctionalTest {
         assertContains(runner(dir, "blueprintValidate").build().output, "blueprint nlu-toy-iree@0.1.0: valid")
     }
 
+    private fun withCheck(dir: File) =
+        File(dir, "build.gradle.kts").let {
+            it.writeText(it.readText().replaceFirst("plugins { id(", "plugins { base; id("))
+        }
+
+    @Test
+    fun `check validates every example profile of the blueprint`() {
+        val f = Fixture()
+        val dir = project(f)
+        withCheck(dir)
+        File(dir, "profiles").mkdirs()
+        f.profileFile.copyTo(File(dir, "profiles/example.device.json"))
+        // A profile of the user's own is not an example: it is not checked, however broken.
+        File(dir, "profiles/mine.json").writeText("{}")
+
+        val result = runner(dir, "check").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":blueprintValidateExamples")?.outcome)
+        assertContains(result.output, "profile example.device.json: valid")
+        assertFalse(result.output.contains("mine.json"))
+    }
+
+    @Test
+    fun `check fails and names every example profile that does not fit`() {
+        val f = Fixture()
+        val dir = project(f)
+        withCheck(dir)
+        File(dir, "profiles").mkdirs()
+        val good = f.profileFile.readText()
+        File(dir, "profiles/example.good.json").writeText(good)
+        // No header: what the two stale example profiles of this repository looked like.
+        File(dir, "profiles/example.no-header.json").writeText(
+            good.replaceFirst(Regex("\"spec_version\"\\s*:\\s*\"[^\"]*\"\\s*,"), "")
+                .replaceFirst(Regex("\"kind\"\\s*:\\s*\"[^\"]*\"\\s*,"), ""),
+        )
+        // Written for another version of the blueprint.
+        File(dir, "profiles/example.old-version.json").writeText(good.replaceFirst("\"0.1.0\"", "\"0.0.9\""))
+
+        val result = runner(dir, "check").buildAndFail()
+
+        assertContains(result.output, "Example profiles of blueprint nlu-toy-iree@0.1.0 are not valid")
+        assertContains(result.output, "example.no-header.json")
+        assertContains(result.output, "missing required properties")
+        assertContains(result.output, "example.old-version.json")
+        assertFalse(result.output.contains("- example.good.json"))
+    }
+
     @Test
     fun `without a key the build succeeds and warns loudly that the manifest is unsigned`() {
         val f = Fixture()

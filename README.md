@@ -103,6 +103,7 @@ blueprint {
 
 ```
 ./gradlew blueprintValidate                                   # blueprint.json (+ profile) against the spec schemas
+./gradlew blueprintValidateExamples                           # blueprint.json and every profiles/example*.json; part of check
 ./gradlew blueprintFetch       -Pprofile=profiles/mine.json   # license gate, then download + verify every digest
 ./gradlew materializeCartridge -Pprofile=profiles/mine.json   # descriptor, effective license, pack_dir, manifest, signature
 ```

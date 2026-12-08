@@ -14,6 +14,11 @@ The cartridge specification has its own
   safetensors path of skainet-transformers (SKaiNET-transformers #483, fixed in 0.67.0). Every decode of this
   cartridge changes, so a cartridge materialized from 0.1.0 does not behave like one from 0.2.0. The cartridge
   no longer pins the RoPE base by hand; the config parser reads `rope_theta` now.
+- Plugin: the new task `blueprintValidateExamples` validates `blueprint.json` and every `profiles/example*.json`
+  of a blueprint, and reports all profiles that fail. `check` depends on it, so `./gradlew build` fails on an
+  example profile that no longer fits the profile schema or its blueprint. `blueprint { exampleProfiles }`
+  changes which files count. Two example profiles had lacked `spec_version` and `kind` without any build
+  noticing.
 
 ## 0.4.0 (2026-12-03)
 
