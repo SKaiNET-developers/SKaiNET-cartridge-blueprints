@@ -211,5 +211,19 @@
         "llama32-1b-instruct-gguf"
       ]
     }
+  ],
+  "verification": [
+    {
+      "id": "greedy-smoke",
+      "kind": "golden",
+      "on_device": false,
+      "description": "Llama32GenerationSmokeTest (jvmTest) decodes greedily with the pinned GGUF and asserts the llm/v1 event contract (Ready, Delta*, Final; the deltas concatenate to the final text), a STOP finish, and identical tokens across two runs. It pins no expected text yet."
+    },
+    {
+      "id": "golden-transcript",
+      "kind": "golden",
+      "on_device": false,
+      "description": "Pending: samples/golden-transcript.json pinning the greedy decode (token ids and text) of one fixed conversation, asserted token for token on every compiled target, as generator-smollm2-skainet does."
+    }
   ]
 }

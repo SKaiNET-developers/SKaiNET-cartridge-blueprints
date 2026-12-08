@@ -14,6 +14,9 @@ The cartridge specification has its own
   safetensors path of skainet-transformers (SKaiNET-transformers #483, fixed in 0.67.0). Every decode of this
   cartridge changes, so a cartridge materialized from 0.1.0 does not behave like one from 0.2.0. The cartridge
   no longer pins the RoPE base by hand; the config parser reads `rope_theta` now.
+- `asr-moonshine-v2-streaming-iree`, `asr-whisper-iree`, `generator-lfm25-350m-torq` and
+  `generator-llama32-1b-skainet` state their `verification` entries: the checks their READMEs already describe,
+  and the ones still pending, marked as such. No artifact changes.
 
 ## 0.4.0 (2026-12-03)
 
