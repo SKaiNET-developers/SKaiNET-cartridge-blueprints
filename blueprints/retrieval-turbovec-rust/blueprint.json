@@ -1,0 +1,215 @@
+{
+  "spec_version": "0.6",
+  "kind": "blueprint",
+  "id": "retrieval-turbovec-rust",
+  "version": "0.1.0",
+  "description": "Frozen, search-only TurboQuant vector index served by the upstream Rust turbovec crate behind the Cartridge Runtime ABI. One call takes float32 query embeddings and returns the top-k ids and scores. No Kotlin and no SKaiNET in the runtime.",
+  "license": "MIT",
+  "descriptor_template": {
+    "family": "turboquant-index",
+    "execution_mode": "native",
+    "modality": "sensor",
+    "task": "retrieval",
+    "io": {
+      "mode": "batch",
+      "input": {
+        "dtype": "float32",
+        "shape": [
+          null,
+          256
+        ]
+      },
+      "output": {
+        "dtype": "topk-record-le",
+        "shape": [
+          null,
+          10
+        ],
+        "output_schema": {
+          "description": "nq x top_k records, 12 bytes each, little-endian. Unfilled slots: id = 2^64-1, score = -inf.",
+          "record": [
+            {
+              "name": "id",
+              "dtype": "uint64"
+            },
+            {
+              "name": "score",
+              "dtype": "float32"
+            }
+          ]
+        }
+      }
+    },
+    "attributes": {
+      "top_k": 10,
+      "embedding_dimensions": 256,
+      "bit_width": 4,
+      "index_artifact": "artifacts/other/index.tvim",
+      "runtime_hint": {
+        "runtime": "turbovec",
+        "version": "1.1.2",
+        "language": "rust",
+        "note": "modality is `sensor` only because the enum has no value for a vector input; top_k and the dimension are fixed per pack because the ABI has no per-call options."
+      }
+    }
+  },
+  "sources": [
+    {
+      "name": "turbovec-source",
+      "role": "runtime",
+      "uri": "https://github.com/RyanCodrai/turbovec/archive",
+      "revision": "c3b043b992290ff223b903046af7f6683768241c",
+      "files": [
+        {
+          "path": "c3b043b992290ff223b903046af7f6683768241c.tar.gz",
+          "digest": "sha256:af3e39e6d8933c3ca6cb0351c1eb5fa7152fb87087d858b66d8d525f8cf73410",
+          "size": 2420900
+        }
+      ],
+      "license": "MIT",
+      "license_url": "https://github.com/RyanCodrai/turbovec/blob/c3b043b992290ff223b903046af7f6683768241c/LICENSE",
+      "redistribution": "allowed"
+    }
+  ],
+  "toolchain": {
+    "blueprint-plugin": {
+      "version": "0.1.0",
+      "coordinates": "sk.ainet.cartridge.blueprint"
+    },
+    "cargo": {
+      "version": "1.96.1",
+      "description": "Builds turbovec 1.1.2 and the turbovec-cartridge glue crate (cdylib exporting the 16 ctg_* functions, plus the build_index tool). 40 crates come from crates.io, pinned by the glue crate's Cargo.lock (--locked), not by this blueprint's sources."
+    }
+  },
+  "targets": [
+    {
+      "id": "cpu-x86-64",
+      "target": {
+        "hardware": "x86_64 CPU (x86-64-v2 baseline; AVX2 / AVX-512 kernels chosen at run time)",
+        "abi": "linux-x86_64",
+        "accelerator": "none"
+      },
+      "requirements": {
+        "needs_accelerator": false,
+        "os": {
+          "name": "linux"
+        }
+      }
+    }
+  ],
+  "reference_measurements": [
+    {
+      "target": "cpu-x86-64",
+      "measured_on": "Intel Core i7-9750H laptop, x86_64 Linux, on-device run through ctypes, 2026-12-07",
+      "performance": {
+        "latency_p50_ms": 0.1171,
+        "latency_p95_ms": 0.1558,
+        "latency_scope": "one ctg_infer call with one 256-d query against 5000 vectors, call to return",
+        "methodology": "blueprints/retrieval-turbovec-rust/tools/measure.py"
+      },
+      "quality": {
+        "metric": "recall_at_10",
+        "value": 0.792,
+        "dataset": "synthetic Gaussian, 5000 x 256, 200 queries (tools/make_sample_corpus.py)",
+        "dataset_digest": "sha256:67cdc4f546716bba6e9aacc426c0af832040b01f5408f533f5dd2c3cef892f14",
+        "harness": "tools/measure.py: ids from ctg_infer vs exact cosine search"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "corpus",
+      "description": "The vectors to index: row-major little-endian float32, n x embedding_dimensions. Row i gets id i.",
+      "role": "other",
+      "required": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch",
+      "kind": "fetch",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "turbovec-source"
+      ],
+      "produces": [
+        "turbovec-archive"
+      ],
+      "description": "The upstream source archive at the pinned commit, SHA-256 verified."
+    },
+    {
+      "id": "build-runtime",
+      "kind": "build-runtime",
+      "tool": "cargo",
+      "uses": [
+        "turbovec-archive"
+      ],
+      "produces": [
+        "native-runtime",
+        "index-builder"
+      ],
+      "per_target": true,
+      "description": "cargo build --release --locked of the glue crate against the unpacked source, with the resolved descriptor's bytes embedded for ctg_descriptor_json."
+    },
+    {
+      "id": "build-index",
+      "kind": "quantize",
+      "tool": "cargo",
+      "uses": [
+        "corpus",
+        "index-builder"
+      ],
+      "produces": [
+        "index"
+      ],
+      "params": {
+        "bit_width": "attributes.bit_width",
+        "dim": "attributes.embedding_dimensions"
+      },
+      "description": "build_index: normalize, rotate, Lloyd-Max quantize and pack the corpus into one frozen index file."
+    },
+    {
+      "id": "pack",
+      "kind": "pack",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "native-runtime",
+        "index"
+      ],
+      "produces": [
+        "pack-dir"
+      ],
+      "description": "descriptor.json + manifest.json + artifacts/<role>/..."
+    },
+    {
+      "id": "sign",
+      "kind": "sign",
+      "tool": "blueprint-plugin",
+      "uses": [
+        "pack-dir"
+      ],
+      "produces": [
+        "manifest"
+      ],
+      "description": "Ed25519 over the canonical manifest, key from the profile."
+    }
+  ],
+  "outputs": [
+    {
+      "from": "native-runtime",
+      "role": "runtime",
+      "path": "artifacts/runtime/libturbovec_cartridge.so",
+      "derived_from": [
+        "turbovec-source"
+      ]
+    },
+    {
+      "from": "index",
+      "role": "other",
+      "path": "artifacts/other/index.tvim",
+      "derived_from": [
+        "corpus"
+      ]
+    }
+  ]
+}
