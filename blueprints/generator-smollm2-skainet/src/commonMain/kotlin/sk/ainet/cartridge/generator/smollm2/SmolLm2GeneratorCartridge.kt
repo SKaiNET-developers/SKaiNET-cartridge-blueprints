@@ -54,9 +54,8 @@ public object SmolLm2GeneratorCartridge {
     internal const val IM_END_TOKEN_ID: Int = 2
 
     /**
-     * SmolLM2's RoPE base (`rope_theta` 100 000). [LlamaConfigParser] does not read the field
-     * (its `GgufDecoderMetadata` default of 10 000 would silently skew every attention
-     * position), so the cartridge pins it and asserts the config agrees at open time.
+     * SmolLM2's RoPE base (`rope_theta` 100 000). [LlamaConfigParser] reads the field since
+     * skainet-transformers 0.67.0; the cartridge asserts the loaded config agrees at open time.
      */
     internal const val ROPE_FREQ_BASE: Float = 100_000f
 
@@ -97,10 +96,13 @@ public object SmolLm2GeneratorCartridge {
             "Loaded config (vocab ${parsed.vocabSize}, context ${parsed.contextLength}) is not " +
                 "the pinned $MODEL_REPO checkpoint — wrong snapshot in $dir?"
         }
-        check(Regex("\"rope_theta\"\\s*:\\s*100000(\\.0)?\\b").containsMatchIn(configJson)) {
-            "config.json rope_theta does not match the pinned ROPE_FREQ_BASE — wrong snapshot in $dir?"
+        check(parsed.ropeFreqBase == ROPE_FREQ_BASE) {
+            "config.json rope_theta (${parsed.ropeFreqBase}) does not match the pinned ROPE_FREQ_BASE — " +
+                "wrong snapshot in $dir?"
         }
-        val metadata = parsed.copy(ropeFreqBase = ROPE_FREQ_BASE)
+        // The parser also marks the checkpoint as Hugging Face layout (split-half RoPE pairing),
+        // which llamaNetwork() follows; do not rebuild the metadata by hand.
+        val metadata = parsed
 
         val model = LlamaNetworkLoader.fromSafeTensors(
             metadata = metadata,

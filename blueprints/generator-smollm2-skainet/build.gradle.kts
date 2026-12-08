@@ -39,11 +39,11 @@ kotlin {
 
             // api() so the version constraints reach consumers' metadata (the LEAF lesson:
             // an implementation-scoped platform leaves api-scoped deps versionless).
-            api(project.dependencies.platform("sk.ainet.transformers:skainet-transformers-bom:0.57.1"))
+            api(project.dependencies.platform("sk.ainet.transformers:skainet-transformers-bom:0.67.0"))
             implementation("sk.ainet.transformers:skainet-transformers-core")
             implementation("sk.ainet.transformers:skainet-transformers-inference-llama")
 
-            implementation(project.dependencies.platform("sk.ainet:skainet-bom:0.57.0"))
+            implementation(project.dependencies.platform("sk.ainet:skainet-bom:0.67.0"))
             implementation("sk.ainet.core:skainet-lang-core")
             implementation("sk.ainet.core:skainet-backend-cpu")
             implementation("sk.ainet.core:skainet-io-core")

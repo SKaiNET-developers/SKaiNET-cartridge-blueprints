@@ -23,9 +23,13 @@ internal object GoldenCases {
     const val MAX_TOKENS: Int = 24
 
     /** Greedy transcript for [MESSAGES] (the 135M model's honest greedy answer, stop-token
-     * terminated — small-model quality is exactly what hosts gate on, never hidden here). */
-    const val GOLDEN_TEXT: String = "The capital of France"
+     * terminated — small-model quality is exactly what hosts gate on, never hidden here).
+     * Identical, token for token, to Hugging Face transformers' greedy decode of the same
+     * checkpoint. Until blueprint 0.2.0 this pinned "The capital of France", the output of a
+     * RoPE pairing bug in skainet-transformers' safetensors path (SKaiNET-transformers #483,
+     * fixed in 0.67.0). */
+    const val GOLDEN_TEXT: String = "The capital of France is Paris."
 
     /** Generated token ids for [MESSAGES]. */
-    val GOLDEN_TOKENS: List<Int> = listOf(504, 3575, 282, 4649)
+    val GOLDEN_TOKENS: List<Int> = listOf(504, 3575, 282, 4649, 314, 7042, 30)
 }

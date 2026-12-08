@@ -2,7 +2,7 @@
   "spec_version": "0.4",
   "kind": "blueprint",
   "id": "generator-smollm2-skainet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SmolLM2-135M-Instruct text generation on SKaiNET-transformers' commonMain llama decoder path in eager mode: byte-level BPE tokenize -> 30-layer llama (576 hidden, 9 heads / 3 KV heads GQA, tied embeddings, RoPE base 100000) -> stop-token-aware greedy/sampled decode. The first task 'generation' blueprint and the first llm/v1 (ADR-011) implementation - the profile's events (Ready -> Delta* -> Final) map onto the ABI's PARTIAL/FINAL pull exactly as ADR-007 laid out, and the checkpoint's own ChatML template renders inside the cartridge, never in the host. Unlike embedding-leaf, upstream publishes the whole target matrix for the llama path, so this is the first neural cartridge with full Apple coverage including iosArm64.",
   "license": "MIT",
   "descriptor_template": {
@@ -44,7 +44,7 @@
       ],
       "runtime_hint": {
         "runtime": "skainet-transformers",
-        "version": "0.57.1",
+        "version": "0.67.0",
         "execution": "eager",
         "note": "No role:runtime artifact. Eager execution of the llama DSL network on the SKaiNET CPU backend (jdk.incubator.vector on JVM, Accelerate on Apple targets); the Kotlin library compiled per target is the runtime. Greedy decode is verified token-for-token across backends - an argmax has no tolerance budget."
       }
@@ -97,12 +97,12 @@
   ],
   "toolchain": {
     "skainet-transformers": {
-      "version": "0.57.1",
+      "version": "0.67.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-bom",
       "description": "transformers-core (OptimizedLLMRuntime, generateUntilStop, tokenizer factory) and inference-llama (llama network DSL, config parser, SafeTensors mapping)"
     },
     "skainet": {
-      "version": "0.57.0",
+      "version": "0.67.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "CPU backend, safetensors loader, random-access file sources"
     },

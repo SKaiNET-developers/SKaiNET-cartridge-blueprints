@@ -6,6 +6,15 @@ A release is a version tag; from 0.2.2 it also publishes to
 The cartridge specification has its own
 [changelog](https://skainet-developers.github.io/SKaiNET-cartridge/).
 
+## Unreleased
+
+- `generator-smollm2-skainet` 0.2.0: built against skainet-transformers and SKaiNET 0.67.0 (from 0.57.1 and
+  0.57.0). The golden transcript is now "The capital of France is Paris.", token for token what Hugging Face
+  transformers decodes. The old golden, "The capital of France", was the output of a RoPE pairing bug in the
+  safetensors path of skainet-transformers (SKaiNET-transformers #483, fixed in 0.67.0). Every decode of this
+  cartridge changes, so a cartridge materialized from 0.1.0 does not behave like one from 0.2.0. The cartridge
+  no longer pins the RoPE base by hand; the config parser reads `rope_theta` now.
+
 ## 0.4.0 (2026-12-03)
 
 Cartridge spec v0.6.
