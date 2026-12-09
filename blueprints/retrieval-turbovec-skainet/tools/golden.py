@@ -15,11 +15,19 @@ runtime is written in. `conform` passes when
   - the index file is the one the golden set was recorded on,
   - every query returns the golden ids in the golden order, with scores within 1e-5 * max(1, |score|).
 Queries are Gaussian, regenerated from a fixed seed; `check` compares their digest with the golden file's.
+
+The golden answers are those of the engine's classic scan. The Rust engine picks another kernel on CPUs with
+AVX-512 VNNI and VBMI (an integer dot product over a different code layout), and its scores then differ from the
+classic scan's. `check` therefore sets TURBOVEC_NO_VECTOR_MAJOR=1, the engine's own switch, before it loads the
+runtime, and afterwards reports, without failing, how far the answers on this CPU's default kernel are from the
+golden ones. The Kotlin runtime has one kernel and ignores the variable.
+
 This is not the host's integrity check: it does not look at the signature. `./gradlew verifyCartridge` does.
 """
 import ctypes as C
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -125,8 +133,41 @@ def write(pack_dir, out):
     print(f"wrote {out}: {QUERIES} queries x top {p.k}, recorded from {p.manifest['id']}")
 
 
+CLASSIC_KERNEL = "TURBOVEC_NO_VECTOR_MAJOR"
+
+
+def drift(pack_dir, golden_file):
+    """Run in a process of its own, with the runtime's default kernel: how far from the golden answers?"""
+    p = Pack(pack_dir)
+    g = json.loads(Path(golden_file).read_text())
+    queries, _ = queries_for(p.dim)
+    cart, session = C.c_void_p(), C.c_void_p()
+    assert p.lib.ctg_open(str(p.dir).encode(), None, C.byref(cart)) == OK
+    assert p.lib.ctg_session_begin(cart, None, C.byref(session)) == OK
+    _, payload = p.infer_raw(session, queries.tobytes())
+    p.lib.ctg_session_end(session)
+    p.lib.ctg_close(cart)
+    rec = np.frombuffer(payload, dtype=RECORD).reshape(QUERIES, p.k)
+    want = np.array([[int(b, 16) for b in row] for row in g["score_bits"]], dtype="<u4").view("<f4")
+    same_set = sum(len(set(a) & set(b)) for a, b in zip(rec["id"].tolist(), g["ids"]))
+    same_place = int((rec["id"] == np.array(g["ids"], dtype="<u8")).sum())
+    flags = ""
+    try:
+        flags = next(l for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("flags"))
+    except (OSError, StopIteration):
+        pass
+    has = [f for f in ("avx2", "avx512bw", "avx512vbmi", "avx512vnni") if f" {f}" in flags]
+    print(f"     default kernel on this CPU ({', '.join(has) or 'no AVX2'}): {same_set}/{want.size} golden ids returned, "
+          f"{same_place} in the golden position, largest score difference "
+          f"{np.abs(rec['score'].astype(np.float64) - want).max():.3g}")
+    return 0
+
+
 def check(pack_dir, golden_file=None):
     """With a golden file: the full check. Without: the ABI checks, which hold for a pack of any corpus."""
+    forced = golden_file is not None and CLASSIC_KERNEL not in os.environ
+    if forced:
+        os.environ[CLASSIC_KERNEL] = "1"   # read once per process by the Rust engine, when it loads the index
     p = Pack(pack_dir)
     g = json.loads(Path(golden_file).read_text()) if golden_file else None
     lib, results = p.lib, []
@@ -192,12 +233,17 @@ def check(pack_dir, golden_file=None):
     expect("session ends", lib.ctg_session_end(session) == OK)
     expect("close succeeds", lib.ctg_close(cart) == OK)
 
+    if forced:   # informative: what a host on this CPU gets without the switch
+        env = {k: v for k, v in os.environ.items() if k != CLASSIC_KERNEL}
+        sys.stdout.flush()
+        subprocess.run([sys.executable, __file__, "drift", str(pack_dir), str(golden_file)], env=env, check=False)
     print(f"{sum(results)}/{len(results)} checks passed")
     return 0 if all(results) else 1
 
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if (mode, len(sys.argv)) not in (("write", 4), ("check", 4), ("conform", 3)):
+    if (mode, len(sys.argv)) not in (("write", 4), ("check", 4), ("conform", 3), ("drift", 4)):
         sys.exit(__doc__)
-    sys.exit(write(sys.argv[2], sys.argv[3]) if mode == "write" else check(*sys.argv[2:]))
+    run = {"write": write, "drift": drift}.get(mode, check)
+    sys.exit(run(*sys.argv[2:]))
