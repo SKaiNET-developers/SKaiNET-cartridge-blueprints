@@ -29,7 +29,10 @@ import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.LicenseGate
 import sk.ainet.cartridge.blueprint.core.Loaded
+import sk.ainet.cartridge.blueprint.core.CanonicalJson
 import sk.ainet.cartridge.blueprint.core.Materializer
+import sk.ainet.cartridge.blueprint.core.PackDescriptor
+import sk.ainet.cartridge.blueprint.core.TemplateCheck
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
 import sk.ainet.cartridge.blueprint.model.Blueprint
@@ -79,7 +82,36 @@ abstract class BlueprintExtension @javax.inject.Inject constructor(private val p
 
     internal abstract val productPaths: MapProperty<String, String>
     internal abstract val productFiles: ConfigurableFileCollection
+    internal abstract val toolsUsed: MapProperty<String, String>
     internal lateinit var fetchTask: org.gradle.api.tasks.TaskProvider<BlueprintFetchTask>
+    internal lateinit var resolveDescriptorTask: org.gradle.api.tasks.TaskProvider<BlueprintResolveDescriptorTask>
+
+    /**
+     * The directory `blueprintResolveDescriptor` writes: `descriptor.json`, byte for byte the file
+     * `materializeCartridge` will put into the pack, and `descriptor.canonical.json`, its canonical form (the bytes
+     * `descriptor_digest` is computed over). For a native runtime that embeds its descriptor
+     * (`ctg_descriptor_json`). Depends on the task, which needs a profile.
+     */
+    val resolvedDescriptorDir: Provider<org.gradle.api.file.Directory>
+        get() = resolveDescriptorTask.flatMap { it.destination }
+
+    /** `descriptor.json` of [resolvedDescriptorDir]. */
+    val resolvedDescriptorFile: Provider<org.gradle.api.file.RegularFile>
+        get() = resolvedDescriptorDir.map { it.file(BlueprintResolveDescriptorTask.DESCRIPTOR) }
+
+    /**
+     * Reports the version of a `toolchain` entry that a step of this build actually ran: what `cargo --version`
+     * printed, the image a container was started from, the Kotlin plugin on the classpath. The manifest's provenance
+     * then records that version, and `materializeCartridge` warns when it is not the one the blueprint pins. A tool
+     * nobody reports is recorded with its pinned version. [version] is queried only when a pack is materialized.
+     */
+    fun toolUsed(name: String, version: Provider<String>) {
+        toolsUsed.put(name, version)
+    }
+
+    fun toolUsed(name: String, version: String) {
+        toolsUsed.put(name, version)
+    }
 
     /**
      * The target the profile selected, with the blueprint's `params` for it as strings — what a module's
@@ -212,6 +244,14 @@ class BlueprintPlugin : Plugin<Project> {
         // longer fits its blueprint or the profile schema then fails `./gradlew build`.
         project.tasks.matching { it.name == "check" }.configureEach { dependsOn(validateExamples) }
 
+        ext.resolveDescriptorTask = project.tasks.register("blueprintResolveDescriptor", BlueprintResolveDescriptorTask::class.java) {
+            group = GROUP
+            description = "Writes the descriptor materializeCartridge will put into the pack, for a native runtime to embed."
+            blueprintFile.set(ext.blueprintFile)
+            profileFile.set(ext.profileFile)
+            destination.set(project.layout.buildDirectory.dir("blueprint/descriptor"))
+        }
+
         val fetch = project.tasks.register("blueprintFetch", BlueprintFetchTask::class.java) {
             group = GROUP
             description = "Checks license acceptance, then fetches the blueprint's sources and verifies every digest."
@@ -234,6 +274,7 @@ class BlueprintPlugin : Plugin<Project> {
             outputDir.set(ext.outputDir)
             productPaths.set(ext.productPaths)
             productFiles.from(ext.productFiles)
+            toolsUsed.set(ext.toolsUsed)
             this.materializerId.set(materializerId)
             signingKeyFile.set(project.providers.gradleProperty("signingKeyFile").map { project.layout.projectDirectory.file(it) })
         }
@@ -268,6 +309,7 @@ abstract class BlueprintValidateTask : DefaultTask() {
     @TaskAction
     fun validate() = materializing {
         val blueprint = Documents.blueprint(blueprintFile.get().asFile)
+        TemplateCheck.require(blueprint)
         logger.lifecycle("blueprint ${blueprint.value.id}@${blueprint.value.version}: valid (${blueprint.fileDigest})")
         profileFile.orNull?.asFile?.let { file -> logger.lifecycle(validProfileLine(blueprint, file)) }
     }
@@ -294,7 +336,7 @@ abstract class BlueprintValidateExamplesTask : DefaultTask() {
 
     @TaskAction
     fun validate() {
-        val blueprint = materializing { Documents.blueprint(blueprintFile.get().asFile) }
+        val blueprint = materializing { Documents.blueprint(blueprintFile.get().asFile).also(TemplateCheck::require) }
         val failures = mutableListOf<String>()
         for (file in profiles.files.sortedBy { it.name }) {
             try {
@@ -309,6 +351,41 @@ abstract class BlueprintValidateExamplesTask : DefaultTask() {
                     failures.joinToString("\n") { "  - $it" },
             )
         }
+    }
+}
+
+/**
+ * The descriptor of the pack this blueprint and profile produce, resolved by the code `materializeCartridge` uses
+ * ([PackDescriptor]), so that a runtime can be built with it before the pack exists.
+ */
+@DisableCachingByDefault(because = "Cheap, and reads the profile's input files to check them")
+abstract class BlueprintResolveDescriptorTask : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val blueprintFile: RegularFileProperty
+    @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE) abstract val profileFile: RegularFileProperty
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+
+    init {
+        outputs.upToDateWhen { false }   // the profile's inputs are checked each time; the files are rewritten only when they change
+    }
+
+    @TaskAction
+    fun resolve() = materializing {
+        val blueprint = Documents.blueprint(blueprintFile.get().asFile)
+        val profile = Documents.profile(profileFile.requireProfile())
+        val descriptor = PackDescriptor.resolve(blueprint, profile).descriptor
+        val dir = destination.get().asFile.apply { mkdirs() }
+        writeIfChanged(File(dir, DESCRIPTOR), Documents.json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), descriptor) + "\n")
+        writeIfChanged(File(dir, CANONICAL), CanonicalJson.encode(descriptor))
+    }
+
+    /** Leaves an unchanged file alone, so that a runtime built from it stays up to date. */
+    private fun writeIfChanged(file: File, text: String) {
+        if (!file.isFile || file.readText() != text) file.writeText(text)
+    }
+
+    companion object {
+        const val DESCRIPTOR = "descriptor.json"
+        const val CANONICAL = "descriptor.canonical.json"
     }
 }
 
@@ -414,6 +491,7 @@ abstract class MaterializeCartridgeTask : DefaultTask() {
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @get:Input abstract val productPaths: MapProperty<String, String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val productFiles: ConfigurableFileCollection
+    @get:Input abstract val toolsUsed: MapProperty<String, String>
     @get:Input abstract val materializerId: Property<String>
     @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE) abstract val signingKeyFile: RegularFileProperty
 
@@ -433,10 +511,17 @@ abstract class MaterializeCartridgeTask : DefaultTask() {
             fetched = fetched,
             products = productPaths.get().mapValues { File(it.value) },
             materializerId = materializerId.get(),
+            toolsUsed = toolsUsed.get(),
         ).materialize(File(outputDir.get().asFile, id), key)
 
         logger.lifecycle("cartridge $id@${profile.value.cartridge.version} → ${result.packDir}")
         logger.lifecycle("  effective license: ${(result.manifest["effective_license"])}")
+        result.substitutedTools.forEach {
+            logger.warn(
+                "  SUBSTITUTED TOOL: the blueprint pins ${it.name} ${it.pinned}, this build used ${it.used}. " +
+                    "The manifest's provenance records ${it.used}.",
+            )
+        }
         if (!result.signed) {
             logger.warn(
                 "  UNSIGNED: no signing key was available, so manifest.json has no `signatures` and is not a valid " +

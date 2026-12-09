@@ -15,9 +15,11 @@ import sk.ainet.cartridge.blueprint.core.EffectiveLicense
 import sk.ainet.cartridge.blueprint.core.InputResolver
 import sk.ainet.cartridge.blueprint.core.LicenseGate
 import sk.ainet.cartridge.blueprint.core.Materializer
+import sk.ainet.cartridge.blueprint.core.PackDescriptor
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
 import sk.ainet.cartridge.blueprint.core.SpecSchema
+import sk.ainet.cartridge.blueprint.core.TemplateCheck
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.data.source.CachePolicy
 import sk.ainet.data.source.DataSourceException
@@ -36,12 +38,73 @@ import kotlin.test.assertTrue
 
 class MaterializerTest {
 
-    private fun materialize(f: Fixture, key: String? = null): Materializer.Result {
+    private fun materialize(f: Fixture, key: String? = null, toolsUsed: Map<String, String> = emptyMap()): Materializer.Result {
         val blueprint = Documents.blueprint(f.blueprintFile)
         val profile = Documents.profile(f.profileFile)
         val fetcher = SourceFetcher(File(f.root, "cache"))
         val fetched = Selection.sources(blueprint.value, profile.value).associate { it.name to fetcher.fetch(it) }
-        return Materializer(blueprint, profile, fetched, f.productMap, "test-materializer@0").materialize(File(f.root, "out/pack"), key)
+        return Materializer(blueprint, profile, fetched, f.productMap, "test-materializer@0", toolsUsed)
+            .materialize(File(f.root, "out/pack"), key)
+    }
+
+    // --- the descriptor before the pack, the template before the profile, the tools as they ran -------
+
+    @Test
+    fun `the descriptor resolved ahead of the pack is the one the pack gets`() {
+        // An input with its own license: the effective license, and with it the descriptor, depends on it.
+        val f = Fixture(inputLicense = "proprietary")
+        val ahead = PackDescriptor.resolve(Documents.blueprint(f.blueprintFile), Documents.profile(f.profileFile))
+        val result = materialize(f)
+        assertEquals(result.descriptor, ahead.descriptor)
+        assertEquals("proprietary", ahead.effectiveLicense)
+        assertEquals(
+            File(result.packDir, "descriptor.json").readText(),
+            Documents.json.encodeToString(JsonObject.serializer(), ahead.descriptor) + "\n",
+        )
+    }
+
+    @Test
+    fun `a template value the descriptor schema rejects is found without a profile`() {
+        val f = Fixture()
+        assertEquals(emptyList(), TemplateCheck.violations(Documents.blueprint(f.blueprintFile).value))
+
+        f.blueprintFile.writeText(f.blueprintFile.readText().replace("\"modality\":\"text\"", "\"modality\":\"vector\""))
+        val blueprint = Documents.blueprint(f.blueprintFile)   // the blueprint schema still accepts it
+        val found = TemplateCheck.violations(blueprint.value)
+        assertEquals(1, found.size, found.toString())
+        assertContains(found.single(), "target 'cpu-arm64': /modality")
+        val e = assertFailsWith<MaterializationException> { TemplateCheck.require(blueprint) }
+        assertContains(e.message!!, "descriptor_template")
+    }
+
+    @Test
+    fun `a template that is complete only with its flavor is checked with it`() {
+        // Model and weights belong to the flavor, and so does a field the descriptor requires.
+        val base = Documents.blueprint(Fixture(withGermanFlavor = true).blueprintFile).value
+        fun withFlavorModality(modality: String) = base.copy(
+            descriptorTemplate = JsonObject(base.descriptorTemplate - "modality"),
+            outputs = base.outputs.filter { it.flavor != null || it.role !in setOf("model", "weights") },
+            flavors = base.flavors.map {
+                it.copy(descriptorOverrides = JsonObject(it.descriptorOverrides!! + ("modality" to JsonPrimitive(modality))))
+            },
+        )
+        assertEquals(emptyList(), TemplateCheck.violations(withFlavorModality("text")))
+        assertContains(TemplateCheck.violations(withFlavorModality("vector")).single(), "target 'cpu-arm64', flavor 'de': /modality")
+    }
+
+    @Test
+    fun `provenance records the tool version a step reported, and the result names the substitution`() {
+        val pinned = materialize(Fixture())
+        assertEquals(emptyList(), pinned.substitutedTools)
+
+        val result = materialize(Fixture(), toolsUsed = mapOf("compiler" to "3.12.1", "plugin" to "0.1.0"))
+        val toolchain = result.manifest["provenance"]!!.jsonObject["materialization"]!!.jsonObject["toolchain"]!!.jsonObject
+        assertEquals("3.12.1", toolchain["compiler"]!!.jsonPrimitive.content)
+        assertEquals("0.1.0", toolchain["plugin"]!!.jsonPrimitive.content)
+        assertEquals(listOf(Materializer.SubstitutedTool("compiler", "3.11.0", "3.12.1")), result.substitutedTools)
+
+        val e = assertFailsWith<MaterializationException> { materialize(Fixture(), toolsUsed = mapOf("linker" to "1")) }
+        assertContains(e.message!!, "does not declare")
     }
 
     // --- the spec's own worked example ----------------------------------------------------------------

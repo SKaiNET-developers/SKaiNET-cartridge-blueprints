@@ -27,25 +27,47 @@ class Materializer(
     /** step product name → the file or directory a build task produced. */
     private val products: Map<String, File>,
     private val materializerId: String,
-    private val toolchainUsed: Map<String, String> = blueprint.value.toolchain.mapValues { it.value.version },
+    /**
+     * tool name → the version a step of this build actually ran, where the build script reported one. A tool
+     * nobody reported is recorded with the version the blueprint pins.
+     */
+    private val toolsUsed: Map<String, String> = emptyMap(),
     private val now: () -> Instant = Instant::now,
 ) {
     private val bp get() = blueprint.value
     private val pf get() = profile.value
 
-    data class Result(val packDir: File, val descriptor: JsonObject, val manifest: JsonObject, val signed: Boolean)
+    /** A tool whose version in this build is not the one the blueprint pins. */
+    data class SubstitutedTool(val name: String, val pinned: String, val used: String)
 
-    private data class Upstream(val label: String, val license: String)
+    data class Result(
+        val packDir: File,
+        val descriptor: JsonObject,
+        val manifest: JsonObject,
+        val signed: Boolean,
+        /** Recorded in the manifest's provenance with the version used; the caller should say so. */
+        val substitutedTools: List<SubstitutedTool> = emptyList(),
+    )
+
+    /** What provenance records: the pinned version of every tool, replaced by the reported one where there is one. */
+    private val toolchainUsed: Map<String, String> = run {
+        val unknown = toolsUsed.keys - bp.toolchain.keys
+        if (unknown.isNotEmpty()) {
+            throw MaterializationException(
+                "The build reports versions for tools the blueprint's `toolchain` does not declare: $unknown " +
+                    "(declared: ${bp.toolchain.keys})",
+            )
+        }
+        bp.toolchain.mapValues { (name, tool) -> toolsUsed[name] ?: tool.version }
+    }
 
     fun materialize(packDir: File, privateKeyPem: String?): Result {
-        Documents.requireMatch(blueprint, profile)
-        LicenseGate.check(bp, pf)
-        val inputs = InputResolver.resolve(blueprint, profile)
-
-        val outputs = bp.outputs.filter { it.flavor == null || it.flavor in pf.flavors }
-        val upstreamOf = outputs.associateWith { upstream(it, inputs) }
-        val effective = EffectiveLicense.compute(bp.license, upstreamOf.values.flatten().map { it.license })
-        val descriptor = DescriptorResolver.resolve(bp, pf, effective)
+        val resolved = PackDescriptor.resolve(blueprint, profile)
+        val inputs = resolved.inputs
+        val outputs = resolved.outputs.keys
+        val upstreamOf = resolved.outputs
+        val effective = resolved.effectiveLicense
+        val descriptor = resolved.descriptor
 
         if (packDir.exists()) packDir.deleteRecursively()
         packDir.mkdirs()
@@ -85,21 +107,13 @@ class Materializer(
         val checkable = if (signed) manifest else JsonObject(manifest + ("signatures" to JsonArray(listOf(PLACEHOLDER_SIGNATURE))))
         SpecSchema.MANIFEST.require(checkable, "The manifest for ${descriptor["id"]}")
         File(packDir, "manifest.json").writeText(Documents.json.encodeToString(JsonObject.serializer(), manifest) + "\n")
-        return Result(packDir, descriptor, manifest, signed)
+        val substituted = bp.toolchain.mapNotNull { (name, tool) ->
+            toolchainUsed.getValue(name).takeIf { it != tool.version }?.let { SubstitutedTool(name, tool.version, it) }
+        }
+        return Result(packDir, descriptor, manifest, signed, substituted)
     }
-
-    // --- inputs ------------------------------------------------------------------------------------
 
     // --- outputs -----------------------------------------------------------------------------------
-
-    private fun upstream(output: Output, inputs: Map<String, ResolvedInput>): List<Upstream> = output.derivedFrom.map { name ->
-        bp.source(name)?.let { Upstream("${it.uri}@${it.revision}", it.license) }
-            ?: inputs[name]?.let { Upstream("input:$name", it.license) }
-            ?: throw MaterializationException(
-                "Output '${output.path}' is derived_from '$name', which is neither a source of this blueprint " +
-                    "nor an input supplied by the profile.",
-            )
-    }
 
     /** What `from` names: a step product, else a supplied input, else (for a `fetch` product) the fetched source. */
     private fun locate(from: String, inputs: Map<String, ResolvedInput>): List<File> {
@@ -138,7 +152,7 @@ class Materializer(
         }
     }
 
-    private fun artifact(role: String, path: String, file: File, license: String, upstream: List<Upstream>) = buildJsonObject {
+    private fun artifact(role: String, path: String, file: File, license: String, upstream: List<PackDescriptor.Upstream>) = buildJsonObject {
         put("role", JsonPrimitive(role))
         put("path", JsonPrimitive(path))
         put("digest", JsonPrimitive(Digests.sha256(file)))
