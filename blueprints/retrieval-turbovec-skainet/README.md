@@ -22,19 +22,12 @@ same index file, byte for byte, and both packs pass one golden query set.
 ## Build
 
 ```sh
-# once, in a SKaiNET checkout on the branch `feature/quantized-vector-index`: publish the KotlinMultiplatform, Jvm and LinuxX64
-# publications of skainet-index-turbovec, skainet-lang-core and skainet-lang-ksp-annotations, for example
-./gradlew -PVERSION_NAME=0.67.0-vector-index-SNAPSHOT -PsignAllPublications=false \
-    :skainet-index:skainet-index-turbovec:publishLinuxX64PublicationToMavenLocal   # and so on
-
-# here:
 python3 blueprints/retrieval-turbovec-rust/tools/make_sample_corpus.py
-./gradlew -PturbovecIndexVersion=0.67.0-vector-index-SNAPSHOT \
-    :blueprints:retrieval-turbovec-skainet:materializeCartridge \
+./gradlew :blueprints:retrieval-turbovec-skainet:materializeCartridge \
     -Pprofile=<your profile> -PsigningKeyFile=<ed25519 pem>
 ```
 
-Without `-PturbovecIndexVersion` the module and its runtime are not part of the build.
+`skainet-index-turbovec` 0.68.0 comes from Maven Central.
 
 Your profile is a copy of `profiles/example.cpu-x86-64.json` with `measurements` added; keep it out of the
 repository. The measurements are part of the descriptor, and the runtime embeds the descriptor, so a new pack takes

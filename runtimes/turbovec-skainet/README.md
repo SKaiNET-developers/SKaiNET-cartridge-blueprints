@@ -13,8 +13,7 @@ encodings, same status code for the same mistake.
 - `generateDescriptorSource`: the pack's `descriptor.json` becomes a string constant, returned by
   `ctg_descriptor_json`. The blueprint supplies the file; a plain `build` embeds `{}`.
 
-The module is part of the build only with `-PturbovecIndexVersion=<version>` (see `settings.gradle.kts`). The library
-is linked by the blueprint's `materializeCartridge`, or by name: `linkCartridgeReleaseSharedLinuxX64`.
+The library is linked by the blueprint's `materializeCartridge`, or by name: `linkCartridgeReleaseSharedLinuxX64`.
 
 Limits: the scan is scalar; the library links glibc's `libcrypt`,
 `libresolv`, `libutil` and `librt`, which Kotlin/Native adds by default.

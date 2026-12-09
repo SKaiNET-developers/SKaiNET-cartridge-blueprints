@@ -47,7 +47,7 @@
       "index_artifact": "artifacts/other/index.tvim",
       "runtime_hint": {
         "runtime": "skainet-index-turbovec",
-        "version": "0.67.0-vector-index-SNAPSHOT",
+        "version": "0.68.0",
         "language": "kotlin",
         "note": "Kotlin/Native shared library. modality is `sensor` only because the enum has no value for a vector input; top_k and the dimension are fixed per pack because the ABI has no per-call options."
       }
@@ -82,9 +82,9 @@
       "description": "Compiles and links the ABI library (16 ctg_* functions) for linux-x86_64 from :runtimes:turbovec-skainet and this module's Kotlin API. The Kotlin dependencies come from Maven, pinned by version only, not by this blueprint's sources."
     },
     "skainet-index-turbovec": {
-      "version": "0.67.0-vector-index-SNAPSHOT",
+      "version": "0.68.0",
       "coordinates": "sk.ainet.core:skainet-index-turbovec",
-      "description": "SKaiNET's Kotlin port of turbovec 1.1.2. Unreleased: a snapshot from the local Maven repository. Used by the runtime and by the index builder."
+      "description": "SKaiNET's Kotlin port of turbovec 1.1.2. Used by the runtime and by the index builder."
     }
   },
   "targets": [

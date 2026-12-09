@@ -15,17 +15,14 @@ import sk.ainet.cartridge.blueprint.core.InputResolver
 // that builds the index; (2) the recipe. The ABI library itself is :runtimes:turbovec-skainet (Kotlin/Native).
 //
 //   python3 ../retrieval-turbovec-rust/tools/make_sample_corpus.py
-//   ./gradlew -PturbovecIndexVersion=<version in ~/.m2> \
-//       :blueprints:retrieval-turbovec-skainet:materializeCartridge -Pprofile=<your profile, a copy of profiles/example.cpu-x86-64.json with measurements>
-//
-// skainet-index-turbovec is not released: the module is part of the build only when -PturbovecIndexVersion names a
-// version published to the local Maven repository (see settings.gradle.kts).
+//   ./gradlew :blueprints:retrieval-turbovec-skainet:materializeCartridge -Pprofile=<your profile, a copy of profiles/example.cpu-x86-64.json with measurements>
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     id("sk.ainet.cartridge.blueprint")
 }
 
-val indexVersion = providers.gradleProperty("turbovecIndexVersion").get()
+// The same version as toolchain.skainet-index-turbovec in blueprint.json.
+val indexVersion = "0.68.0"
 
 kotlin {
     explicitApi()

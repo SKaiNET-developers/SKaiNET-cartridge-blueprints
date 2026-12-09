@@ -20,11 +20,6 @@ dependencyResolutionManagement {
         mavenCentral()
         // Opt-in for developing against an unreleased SKaiNET / SKaiNET-transformers snapshot; never the default.
         if (providers.gradleProperty("useMavenLocal").orNull == "true") mavenLocal()
-        // The turbovec twin blueprint needs SKaiNET's unreleased index module: only that version of that
-        // group (the module and the SKaiNET modules it depends on), and only when asked for.
-        providers.gradleProperty("turbovecIndexVersion").orNull?.let { version ->
-            mavenLocal { content { includeVersionByRegex("sk\\.ainet\\.core", ".*", Regex.escape(version)) } }
-        }
     }
 }
 
@@ -45,12 +40,9 @@ include(":blueprints:classification-moonshine-v2-head-iree")
 // A Rust runtime behind the Runtime ABI: no Kotlin API, no SKaiNET dependency (spec feasibility spike).
 include(":blueprints:retrieval-turbovec-rust")
 // Its twin on SKaiNET's Kotlin port of turbovec, serving the same index file: Kotlin API and recipe, and the Runtime
-// ABI as a Kotlin/Native library. skainet-index-turbovec is unreleased, so both are part of the build
-// only with -PturbovecIndexVersion=<a version published to the local Maven repository>.
-if (providers.gradleProperty("turbovecIndexVersion").orNull != null) {
-    include(":blueprints:retrieval-turbovec-skainet")
-    include(":runtimes:turbovec-skainet")
-}
+// ABI as a Kotlin/Native library.
+include(":blueprints:retrieval-turbovec-skainet")
+include(":runtimes:turbovec-skainet")
 // Its Kotlin API needs no LFM2 module; only the export step resolves the exporter, when it runs.
 include(":blueprints:generator-lfm25-350m-torq")
 // Its runtime: the Cartridge Runtime ABI over that blueprint's decoder, a Kotlin/Native shared library for the board.
