@@ -1,9 +1,4 @@
 import groovy.json.JsonSlurper
-import kotlinx.serialization.json.JsonObject
-import sk.ainet.cartridge.blueprint.core.DescriptorResolver
-import sk.ainet.cartridge.blueprint.core.Documents
-import sk.ainet.cartridge.blueprint.core.EffectiveLicense
-import sk.ainet.cartridge.blueprint.core.InputResolver
 
 // Blueprint: a frozen TurboQuant vector index served by SKaiNET's Kotlin port of turbovec
 // (sk.ainet.core:skainet-index-turbovec).
@@ -47,41 +42,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest>().co
 
 val work = layout.buildDirectory.dir("blueprint/work")
 
-// ------------------------------------------------------------------------------------------------------------
-// The descriptor materializeCartridge will write, for the runtime to embed. Resolved exactly as the
-// Materializer resolves it, input licenses included. (Same task as in retrieval-turbovec-rust.)
-// ------------------------------------------------------------------------------------------------------------
-
-abstract class ResolveRuntimeDescriptor : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val recipe: RegularFileProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val profile: RegularFileProperty
-    @get:OutputDirectory abstract val destination: DirectoryProperty
-
-    @TaskAction fun resolve() {
-        val bp = Documents.blueprint(recipe.get().asFile)
-        val pf = Documents.profile(profile.get().asFile)
-        Documents.requireMatch(bp, pf)
-        val inputs = InputResolver.resolve(bp, pf)
-        val b = bp.value
-        val outputs = b.outputs.filter { it.flavor == null || it.flavor in pf.value.flavors }
-        val upstream = outputs.flatMap { o -> o.derivedFrom.mapNotNull { b.source(it)?.license ?: inputs[it]?.license } }
-        val descriptor = DescriptorResolver.resolve(b, pf.value, EffectiveLicense.compute(b.license, upstream))
-        val out = destination.get().asFile
-        out.deleteRecursively(); out.mkdirs()
-        out.resolve("descriptor.json").writeText(Documents.json.encodeToString(JsonObject.serializer(), descriptor) + "\n")
-    }
-}
-
-// Not named resolveRuntimeDescriptor: runtimes/lfm2-torq disables every task of that name unless its own
-// blueprint is being materialized.
-val resolveDescriptor = tasks.register<ResolveRuntimeDescriptor>("resolveDescriptor") {
-    group = "cartridge blueprint steps"
-    description = "The descriptor materializeCartridge will write, for the runtime to embed (ctg_descriptor_json)."
-    recipe.set(blueprint.blueprintFile)
-    profile.set(blueprint.profileFile)
-    destination.set(work.map { it.dir("descriptor") })
-}
-val descriptorFile = resolveDescriptor.flatMap { it.destination.file("descriptor.json") }
+// The descriptor materializeCartridge will write, for the runtime to embed: the plugin's blueprintResolveDescriptor.
+val descriptorFile = blueprint.resolvedDescriptorFile
 
 // ------------------------------------------------------------------------------------------------------------
 // build-runtime: the Kotlin/Native ABI library, with the resolved descriptor embedded.
@@ -123,7 +85,7 @@ val jvmMain = kotlin.jvm().compilations.getByName("main")
 val buildIndex = tasks.register<JavaExec>("buildIndex") {
     group = "cartridge blueprint steps"
     description = "BuildIndex: the corpus input, quantized and packed into one frozen index file."
-    dependsOn(resolveDescriptor)
+    dependsOn(descriptorFile)
     classpath(jvmMain.output.allOutputs, jvmMain.runtimeDependencyFiles)
     mainClass.set("sk.ainet.cartridge.retrieval.turbovec.BuildIndexKt")
     jvmArgs("--add-modules", "jdk.incubator.vector")
@@ -146,3 +108,7 @@ val buildIndex = tasks.register<JavaExec>("buildIndex") {
 
 blueprint.product("native-runtime", linkRuntime.map { layout.projectDirectory.file(runtimeLibrary.get().absolutePath) })
 blueprint.product("index", buildIndex.map { indexFile.get() })
+// What provenance records is what this build used: the Kotlin plugin that compiles and links the library, and the
+// index module on the classpath.
+blueprint.toolUsed("kotlin-native", org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion(logger))
+blueprint.toolUsed("skainet-index-turbovec", indexVersion)

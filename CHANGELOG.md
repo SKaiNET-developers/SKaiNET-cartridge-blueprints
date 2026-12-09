@@ -8,6 +8,20 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- Plugin: `blueprintValidate` and `blueprintValidateExamples` now check `descriptor_template` against the descriptor
+  schema, for every target and, where a flavor is the pack, every flavor. A value the descriptor schema rejects used
+  to show only when a descriptor was resolved with a measured profile (#56). The check found one:
+  `generator-smollm2-skainet` and `generator-llama32-1b-skainet` declared `io.mode` `stream`; the schema's value is
+  `streaming`. Both recipes are corrected, so their `blueprint.json` digests change.
+- Plugin: `blueprint { toolUsed("<tool>", <version>) }` reports the version of a `toolchain` entry a step actually ran.
+  The manifest's provenance records it, and `materializeCartridge` warns when it is not the pinned one. A tool
+  nobody reports is recorded with its pinned version, as before (#57).
+- Plugin: new task `blueprintResolveDescriptor` and `blueprint.resolvedDescriptorFile` / `resolvedDescriptorDir`: the
+  descriptor `materializeCartridge` will write, for a native runtime to embed. It runs the code the materializer
+  runs. The three build scripts that each had their own copy use it; the copy in `generator-lfm25-350m-torq` left
+  input licenses out of the effective license (#58).
+- `runtimes/lfm2-torq` gates its own tasks and its blueprint's descriptor task only; it used to enable and disable
+  tasks of the same names in other projects (#59).
 - New, as a spike: `retrieval-turbovec-rust` and `retrieval-turbovec-skainet`, two blueprints for one pack: a frozen
   TurboQuant vector index behind the Runtime ABI, queries in, top-k ids and scores out. The first runtime is the
   upstream Rust library turbovec with a glue crate (`runtimes/turbovec-rust`), the first blueprint here whose

@@ -1,8 +1,3 @@
-import kotlinx.serialization.json.JsonObject
-import sk.ainet.cartridge.blueprint.core.CanonicalJson
-import sk.ainet.cartridge.blueprint.core.DescriptorResolver
-import sk.ainet.cartridge.blueprint.core.Documents
-import sk.ainet.cartridge.blueprint.core.EffectiveLicense
 import sk.ainet.cartridge.blueprint.gradle.IreeCompileTask
 import sk.ainet.cartridge.blueprint.gradle.TorqBf16RetypeTask
 import java.security.MessageDigest
@@ -145,42 +140,14 @@ blueprint.product("model-license", blueprint.sourceFile("weights", "LICENSE"))
 
 // ------------------------------------------------------------------------------------------------------------
 // build-torq-runtime + build-native: liblfm2_torq_cartridge.so (runtimes/lfm2-torq), embedding the descriptor
-// materializeCartridge writes. Resolved here exactly as the Materializer resolves it.
+// materializeCartridge writes: the plugin's blueprintResolveDescriptor (descriptor.json and its canonical form).
 // ------------------------------------------------------------------------------------------------------------
-
-abstract class ResolveRuntimeDescriptor : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val recipe: RegularFileProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val profile: RegularFileProperty
-    @get:OutputDirectory abstract val destination: DirectoryProperty
-
-    @TaskAction fun resolve() {
-        val bp = Documents.blueprint(recipe.get().asFile)
-        val pf = Documents.profile(profile.get().asFile)
-        Documents.requireMatch(bp, pf)
-        val b = bp.value
-        // Materializer.materialize: the effective license over what the selected outputs derive from.
-        val outputs = b.outputs.filter { it.flavor == null || it.flavor in pf.value.flavors }
-        val upstream = outputs.flatMap { o -> o.derivedFrom.mapNotNull { b.source(it)?.license } }
-        val descriptor = DescriptorResolver.resolve(b, pf.value, EffectiveLicense.compute(b.license, upstream))
-        val out = destination.get().asFile
-        out.deleteRecursively(); out.mkdirs()
-        out.resolve("descriptor.json").writeText(Documents.json.encodeToString(JsonObject.serializer(), descriptor) + "\n")
-        out.resolve("descriptor.canonical.json").writeText(CanonicalJson.encode(descriptor))
-    }
-}
 
 evaluationDependsOn(":runtimes:lfm2-torq")
 val cartridgeRuntime = project(":runtimes:lfm2-torq")
 
-val resolveRuntimeDescriptor = tasks.register<ResolveRuntimeDescriptor>("resolveRuntimeDescriptor") {
-    group = "cartridge blueprint steps"
-    description = "The descriptor materializeCartridge will write, for the runtime to embed (ctg_descriptor_json)."
-    recipe.set(blueprint.blueprintFile)
-    profile.set(blueprint.profileFile)
-    destination.set(work.map { it.dir("runtime/descriptor") })
-}
 @Suppress("UNCHECKED_CAST")
-(cartridgeRuntime.extensions.getByName("torqDescriptorDir") as DirectoryProperty).set(resolveRuntimeDescriptor.flatMap { it.destination })
+(cartridgeRuntime.extensions.getByName("torqDescriptorDir") as DirectoryProperty).set(blueprint.resolvedDescriptorDir)
 
 @Suppress("UNCHECKED_CAST")
 val runtimeLibrary = cartridgeRuntime.extensions.getByName("cartridgeLibrary") as Provider<File>

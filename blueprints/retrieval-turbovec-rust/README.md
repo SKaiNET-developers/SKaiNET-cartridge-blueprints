@@ -34,7 +34,7 @@ Your profile is a copy of `profiles/example.cpu-x86-64.json` with `measurements`
 section). Keep it out of the repository, for example under `build/`; `inputs.corpus.path` is
 relative to the profile file.
 
-Steps: `blueprintFetch` (source archive, SHA-256 verified) → `resolveDescriptor` → `unpackSource`
+Steps: `blueprintFetch` (source archive, SHA-256 verified) → `blueprintResolveDescriptor` → `unpackSource`
 → `buildRuntime` (cargo, with the resolved descriptor embedded) → `buildIndex` → pack → sign.
 
 ## Measuring takes two passes

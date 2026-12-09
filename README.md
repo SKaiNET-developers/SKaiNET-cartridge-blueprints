@@ -100,6 +100,8 @@ blueprint {
     // What the model-specific build tasks produced, under the names blueprint.json uses.
     product("graphs-vmfb", compileGraphs.flatMap { it.outputDir })
     product("runtime-so", buildRuntime.flatMap { it.library })
+    // Optional: the version of a toolchain entry a step really ran; provenance records it instead of the pinned one.
+    toolUsed("iree-compile", ireeVersion)   // a String or a Provider<String>
 }
 ```
 
@@ -107,6 +109,7 @@ blueprint {
 ./gradlew blueprintValidate                                   # blueprint.json (+ profile) against the spec schemas
 ./gradlew blueprintValidateExamples                           # blueprint.json and every profiles/example*.json; part of check
 ./gradlew blueprintFetch       -Pprofile=profiles/mine.json   # license gate, then download + verify every digest
+./gradlew blueprintResolveDescriptor -Pprofile=profiles/mine.json   # the descriptor the pack will get, for a native runtime to embed
 ./gradlew materializeCartridge -Pprofile=profiles/mine.json   # descriptor, effective license, pack_dir, manifest, signature
 ```
 
