@@ -127,6 +127,23 @@ profile. Use `abiConformance` in place of `goldenCheck`. Row `i` of the corpus g
 
 The dimension, `top_k` and the bit width are fixed in the recipe's `descriptor_template`.
 
+== The Rust pack answers differently on some CPUs
+
+The Rust engine chooses its scan kernel from the CPU it runs on. On a CPU with AVX-512 VNNI and
+VBMI it uses an integer dot product over another code layout, and the scores, and with them some
+of the ids near the end of the top 10, differ from the classic scan. Measured in CI on such a CPU
+against the golden set, from the same index file: 604 of 640 golden ids returned, 389 in the
+golden position, scores up to 2.0 apart at values around 250. Recall against exact search was
+0.794, against 0.792 with the classic scan.
+
+`goldenCheck` therefore sets `TURBOVEC_NO_VECTOR_MAJOR=1`, the engine's own switch for the classic
+scan, and then prints how far the default kernel on the machine is from the golden answers. A
+host that needs the same answers on every CPU sets that variable before it loads the runtime. The
+Kotlin runtime has one kernel and gives the golden answers everywhere.
+
+The descriptor has no field that says a pack's output depends on the CPU. That is a gap in the
+spec, not something a recipe can state today.
+
 == Where these packs differ from the spec today
 
 They are complete against spec 0.6, with three stated compromises. Each waits for a decision in

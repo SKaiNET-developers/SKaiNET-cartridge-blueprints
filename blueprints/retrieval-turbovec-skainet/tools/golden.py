@@ -156,7 +156,7 @@ def drift(pack_dir, golden_file):
         flags = next(l for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("flags"))
     except (OSError, StopIteration):
         pass
-    has = [f for f in ("avx2", "avx512bw", "avx512vbmi", "avx512vnni") if f" {f}" in flags]
+    has = [f for f in ("avx2", "avx512bw", "avx512vbmi", "avx512_vnni") if f" {f}" in flags]
     print(f"     default kernel on this CPU ({', '.join(has) or 'no AVX2'}): {same_set}/{want.size} golden ids returned, "
           f"{same_place} in the golden position, largest score difference "
           f"{np.abs(rec['score'].astype(np.float64) - want).max():.3g}")

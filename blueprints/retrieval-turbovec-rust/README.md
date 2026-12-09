@@ -55,6 +55,11 @@ The `verification` entries of `blueprint.json`, as tasks (each takes the `-Pprof
 - `goldenCheck`: `abiConformance` plus the golden query set, for a pack built from the sample corpus.
 - `checkCartridge`: `verifyCartridge` and `goldenCheck`.
 
+The golden answers are those of the engine's classic scan, which `goldenCheck` selects with
+`TURBOVEC_NO_VECTOR_MAJOR=1`. On a CPU with AVX-512 VNNI and VBMI the engine by default uses an integer kernel whose
+scores differ (in CI: up to 2.0 at values around 250, and 604 of 640 golden ids returned); the check prints that
+difference and does not fail on it. See the how-to.
+
 The checker and the golden set are shared with the twin: `../retrieval-turbovec-skainet/tools/golden.py`.
 
 ## Measuring takes two passes
