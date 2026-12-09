@@ -184,6 +184,33 @@ class MaterializeFunctionalTest {
         assertFalse(pinned.output.contains("SUBSTITUTED TOOL"))
     }
 
+    @Test
+    fun `verifyCartridge accepts the pack of this build under its key, and refuses a changed pack or another key`() {
+        val f = Fixture()
+        val dir = project(f)
+        val (privatePem, publicKey) = Fixture.keyPair()
+        val keyFile = File(f.root, "signing-key.pem").apply { writeText(privatePem) }
+        val trusted = File(f.root, "signing-key.pub").apply { writeText(Fixture.publicPem(publicKey)) }
+        val other = File(f.root, "other.pub").apply { writeText(Fixture.publicPem(Fixture.keyPair().second)) }
+        val common = arrayOf("-Pprofile=${f.profileFile.path}", "-PsigningKeyFile=${keyFile.path}")
+
+        val ok = runner(dir, "verifyCartridge", *common, "-PtrustedKeys=test-key=${trusted.path}").build()
+        assertEquals(TaskOutcome.SUCCESS, ok.task(":materializeCartridge")?.outcome, "without -PpackDir it verifies the pack it builds")
+        assertContains(ok.output, "cartridge nlu-toy-iree-cpu-arm64@")
+        assertContains(ok.output, "signed by test-key")
+
+        assertContains(runner(dir, "verifyCartridge", *common).buildAndFail().output, "needs the keys to trust")
+        val wrongKey = runner(dir, "verifyCartridge", *common, "-PtrustedKeys=test-key=${other.path}").buildAndFail()
+        assertContains(wrongKey.output, "the signature by trusted key 'test-key' does not verify")
+
+        // A pack from elsewhere: nothing is built, and one changed byte is found.
+        val pack = File(dir, "build/cartridge/nlu-toy-iree-cpu-arm64")
+        File(pack, "artifacts/weights/model.bin").appendBytes(byteArrayOf(0))
+        val tampered = runner(dir, "verifyCartridge", "-PpackDir=${pack.path}", "-PtrustedKeys=test-key=${trusted.path}").buildAndFail()
+        assertTrue(tampered.task(":materializeCartridge") == null)
+        assertContains(tampered.output, "artifact 'artifacts/weights/model.bin' has another size than the manifest lists")
+    }
+
     private fun withCheck(dir: File) =
         File(dir, "build.gradle.kts").let {
             it.writeText(it.readText().replaceFirst("plugins { id(", "plugins { base; id("))
