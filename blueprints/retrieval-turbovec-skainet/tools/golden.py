@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """One golden query set for every runtime that serves the turbovec index pack.
 
-    python3 tools/golden.py write <pack_dir> <golden.json>    record the answers of a reference pack
-    python3 tools/golden.py check <pack_dir> <golden.json>    hold any pack to them
+    python3 tools/golden.py write   <pack_dir> <golden.json>    record the answers of a reference pack
+    python3 tools/golden.py check   <pack_dir> <golden.json>    hold a pack built from the sample corpus to them
+    python3 tools/golden.py conform <pack_dir>                  the ABI checks alone, for a pack of any corpus
 
 The pack is driven through the Cartridge Runtime ABI only (ctypes), so the script does not know which language the
-runtime is written in. `check` passes when
-  - every artifact has the digest its manifest lists, and the index file is the one the golden set was recorded on,
+runtime is written in. `conform` passes when
+  - every artifact has the digest its manifest lists,
+  - the runtime library exports the 16 ABI functions and no other symbol,
   - the runtime embeds the pack's descriptor and walks the lifecycle with the expected status codes,
-  - every query returns the golden ids in the golden order, with scores within 1e-5 * max(1, |score|),
   - one call with all queries and one call per query give the same bytes.
-Queries are Gaussian, regenerated from the seed in the golden file; their digest is checked.
+`check` adds
+  - the index file is the one the golden set was recorded on,
+  - every query returns the golden ids in the golden order, with scores within 1e-5 * max(1, |score|).
+Queries are Gaussian, regenerated from a fixed seed; `check` compares their digest with the golden file's.
+This is not the host's integrity check: it does not look at the signature. `./gradlew verifyCartridge` does.
 """
 import ctypes as C
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +29,9 @@ import numpy as np
 OK, INVALID_ARG, UNSUPPORTED, PREFLIGHT, LOAD, CANCELLED, STATE = 0, -1, -2, -3, -4, -6, -7
 RECORD = np.dtype([("id", "<u8"), ("score", "<f4")])
 SEED, QUERIES = 23, 64
+ABI = {"ctg_abi_version", "ctg_descriptor_json", "ctg_preflight", "ctg_open", "ctg_close", "ctg_session_begin",
+       "ctg_session_end", "ctg_infer", "ctg_push", "ctg_pull", "ctg_flush", "ctg_cancel", "ctg_result_get_kind",
+       "ctg_result_get_payload", "ctg_result_release", "ctg_last_error"}
 
 
 class Report(C.Structure):
@@ -46,7 +55,8 @@ class Pack:
         self.k = self.descriptor["attributes"]["top_k"]
         self.index_path = self.dir / self.descriptor["attributes"]["index_artifact"]
         runtime = next(a["path"] for a in self.manifest["artifacts"] if a["role"] == "runtime")
-        lib = self.lib = C.CDLL(str(self.dir / runtime))
+        self.runtime_path = self.dir / runtime
+        lib = self.lib = C.CDLL(str(self.runtime_path))
         lib.ctg_abi_version.restype = C.c_uint32
         lib.ctg_descriptor_json.restype = C.c_char_p
         lib.ctg_last_error.restype = C.c_char_p
@@ -63,6 +73,11 @@ class Pack:
         lib.ctg_result_get_payload.argtypes = [C.c_void_p, C.POINTER(Buffer)]
         lib.ctg_result_release.argtypes = [C.c_void_p]
         lib.ctg_result_release.restype = None
+
+    def exported(self):
+        """The dynamic symbols the runtime library defines (nm from binutils)."""
+        out = subprocess.run(["nm", "-D", "--defined-only", str(self.runtime_path)], check=True, capture_output=True, text=True)
+        return {line.split()[-1].split("@")[0] for line in out.stdout.splitlines() if line.strip()}
 
     def infer_raw(self, session, raw):
         """-> (status, payload bytes or None)"""
@@ -110,23 +125,30 @@ def write(pack_dir, out):
     print(f"wrote {out}: {QUERIES} queries x top {p.k}, recorded from {p.manifest['id']}")
 
 
-def check(pack_dir, golden_file):
+def check(pack_dir, golden_file=None):
+    """With a golden file: the full check. Without: the ABI checks, which hold for a pack of any corpus."""
     p = Pack(pack_dir)
-    g = json.loads(Path(golden_file).read_text())
+    g = json.loads(Path(golden_file).read_text()) if golden_file else None
     lib, results = p.lib, []
 
     def expect(name, cond):
         results.append(bool(cond))
         print(("ok   " if cond else "FAIL ") + name)
 
-    print(f"pack {p.manifest['id']}@{p.manifest['version']}, golden recorded from {g['recorded_from']['cartridge']}")
+    print(f"pack {p.manifest['id']}@{p.manifest['version']}"
+          + (f", golden recorded from {g['recorded_from']['cartridge']}" if g else ", ABI checks only"))
     expect("every artifact has its manifest digest",
            all(sha256((p.dir / a["path"]).read_bytes()) == a["digest"] for a in p.manifest["artifacts"]))
-    expect("the index file is the one the golden set was recorded on",
-           sha256(p.index_path.read_bytes()) == g["index_digest"])
-    expect("descriptor shape matches the golden set", (p.dim, p.k) == (g["dim"], g["top_k"]))
-    queries, digest = queries_for(g["dim"])
-    expect("queries regenerate to the recorded digest", digest == g["queries"]["digest"])
+    exported = p.exported()
+    expect("the runtime exports the 16 ABI functions and no other symbol", exported == ABI)
+    if exported != ABI:
+        print(f"     missing: {sorted(ABI - exported)}, extra: {sorted(exported - ABI)[:8]} ({len(exported - ABI)} in all)")
+    queries, digest = queries_for(p.dim)
+    if g:
+        expect("the index file is the one the golden set was recorded on",
+               sha256(p.index_path.read_bytes()) == g["index_digest"])
+        expect("descriptor shape matches the golden set", (p.dim, p.k) == (g["dim"], g["top_k"]))
+        expect("queries regenerate to the recorded digest", digest == g["queries"]["digest"])
 
     expect("abi version is 0.1", lib.ctg_abi_version() == 1)
     expect("embedded descriptor is the pack's descriptor.json",
@@ -147,8 +169,8 @@ def check(pack_dir, golden_file):
     expect("a streaming call is unsupported", lib.ctg_push(session, None) == UNSUPPORTED)
 
     status, payload = p.infer_raw(session, queries.tobytes())
-    expect("infer returns count x top_k records", status == OK and len(payload) == QUERIES * g["top_k"] * RECORD.itemsize)
-    if payload:
+    expect("infer returns count x top_k records", status == OK and len(payload) == QUERIES * p.k * RECORD.itemsize)
+    if payload and g:
         rec = np.frombuffer(payload, dtype=RECORD).reshape(QUERIES, g["top_k"])
         want_ids = np.array(g["ids"], dtype="<u8")
         want = np.array([[int(b, 16) for b in row] for row in g["score_bits"]], dtype="<u4").view("<f4")
@@ -158,6 +180,7 @@ def check(pack_dir, golden_file):
                bool((delta <= 1e-5 * np.maximum(1.0, np.abs(want))).all()))
         same = int((rec["score"].view("<u4") == want.view("<u4")).sum())
         print(f"     scores: {same}/{want.size} bit-identical, largest difference {delta.max():.3g}")
+    if payload:
         single = b"".join(p.infer_raw(session, queries[i:i + 1].tobytes())[1] for i in range(QUERIES))
         expect("one call per query gives the same bytes as one call with all queries", single == payload)
 
@@ -174,6 +197,7 @@ def check(pack_dir, golden_file):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in ("write", "check"):
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if (mode, len(sys.argv)) not in (("write", 4), ("check", 4), ("conform", 3)):
         sys.exit(__doc__)
-    sys.exit(write(sys.argv[2], sys.argv[3]) if sys.argv[1] == "write" else check(sys.argv[2], sys.argv[3]))
+    sys.exit(write(sys.argv[2], sys.argv[3]) if mode == "write" else check(*sys.argv[2:]))

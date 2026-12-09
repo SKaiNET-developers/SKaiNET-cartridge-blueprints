@@ -8,6 +8,19 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- Plugin: new task `verifyCartridge` and `PackVerifier`, the check the spec asks of a host before it loads a pack:
+  manifest and descriptor against their schemas, `descriptor_digest`, the size and digest of every artifact, no file
+  the manifest does not list, and a signature by a trusted key (`-PtrustedKeys=<keyid>=<public key PEM>`, or
+  `blueprint { trustedKey(...) }`). It checks the pack of the build, or any pack with `-PpackDir=<dir>`.
+  `blueprint.packDir` is the directory `materializeCartridge` writes.
+- `retrieval-turbovec-rust` and `retrieval-turbovec-skainet` are complete end to end. Both recipes declare their
+  `verification` checks and have them as tasks (`verifyCartridge`, `abiConformance`, `goldenCheck`,
+  `checkCartridge`); `tools/end_to_end.py` runs corpus, bootstrap pack, measurement, final pack and the checks;
+  `tools/host_example.c` is a host in C. CI job `packs` runs all of it for both runtimes on every change: the first
+  packs this repository materializes, signs, verifies and loads in CI. `tools/golden.py` gained `conform` (the ABI
+  checks alone) and a check that the runtime library exports the 16 ABI functions and no other symbol. New how-to:
+  "Build, verify and call a pack end to end". Both `blueprint.json` digests change.
+
 - Plugin: `blueprintValidate` and `blueprintValidateExamples` now check `descriptor_template` against the descriptor
   schema, for every target and, where a flavor is the pack, every flavor. A value the descriptor schema rejects used
   to show only when a descriptor was resolved with a measured profile (#56). The check found one:

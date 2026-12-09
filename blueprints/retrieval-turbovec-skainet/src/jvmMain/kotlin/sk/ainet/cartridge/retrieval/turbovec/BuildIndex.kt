@@ -4,7 +4,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * The blueprint's `quantize` step as a command: raw embeddings in, frozen index file out.
+ * The blueprint's `quantize` step as a program: raw embeddings in, frozen index file out.
  *
  * `BuildIndex <vectors.f32> <dim> <bit_width> <out.tvim>`; the input is row-major little-endian float32 and row
  * `i` gets id `i`. Same arguments and same output bytes as the Rust tool `build_index`.

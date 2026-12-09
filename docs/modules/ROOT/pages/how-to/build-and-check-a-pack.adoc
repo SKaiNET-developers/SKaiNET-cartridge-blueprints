@@ -1,0 +1,138 @@
+= Build, Verify and Call a Pack End to End
+:description: The two turbovec retrieval blueprints from an empty checkout to a signed pack that a C or Python host loads.
+
+The two retrieval blueprints, `retrieval-turbovec-rust` and `retrieval-turbovec-skainet`, are the
+reference for the whole path: recipe, pack, signature, host. They need no model download, build
+in under a minute, and every step runs in CI. Both produce a pack with the same index file and
+the same interface; one runtime is Rust, the other Kotlin/Native.
+
+The pack is a frozen vector index. A host passes query embeddings and gets the ids and scores of
+the nearest stored vectors.
+
+== What you need
+
+* JDK 21 or newer.
+* Python 3 with numpy, `openssl` and `nm` (binutils), for the tools.
+* For the Rust runtime: cargo at the version the recipe pins (`toolchain.cargo` in
+  `blueprint.json`). The build stops on any other version.
+* x86_64 Linux. It is the one target both recipes declare.
+
+== One command
+
+[source,bash]
+----
+python3 blueprints/retrieval-turbovec-rust/tools/end_to_end.py
+----
+
+Add `rust` or `skainet` to build one runtime only. The script does what a builder does by hand:
+
+[cols="1,3,3",options="header"]
+|===
+| Step | What runs | What it proves
+| Corpus | `tools/make_sample_corpus.py` | The input has the digest the example profile pins.
+| Key | `openssl genpkey -algorithm ed25519` | A throwaway key; pass `--key` and `--pub` to use your own.
+| Bootstrap pack | `materializeCartridge` with `performance` marked as not measured | The recipe builds: fetch with digest check, runtime with the descriptor embedded, index, pack, signature.
+| Measure | `tools/measure.py`, through the Runtime ABI | Latency and recall on this machine.
+| Final pack | `materializeCartridge` with those measurements | The descriptor in the pack, and the one embedded in the runtime, carry numbers measured on this build.
+| Check | `checkCartridge` | The pack verifies as a host would verify it, and answers the golden queries through the ABI.
+|===
+
+Two passes are needed because the runtime embeds the descriptor and the descriptor holds numbers
+measured on that runtime.
+
+The packs are in `blueprints/<id>/build/cartridge/<id>-cpu-x86-64/`.
+
+== The checks, one by one
+
+Each is a Gradle task of the blueprint module, and an entry under `verification` in its
+`blueprint.json`. All take the profile the pack was built with (`-Pprofile=<file>`).
+
+[cols="1,3",options="header"]
+|===
+| Task | Passes when
+| `verifyCartridge`
+| `manifest.json` and `descriptor.json` fit the spec's schemas; every artifact has the size and
+  digest the manifest lists; the pack holds no file the manifest does not list; a signature by a
+  key you trust verifies. Reads files only.
+| `abiConformance`
+| The runtime library exports the 16 `ctg_*` functions and no other symbol; it embeds the pack's
+  descriptor byte for byte; open, session, infer, cancel and close return the specified status
+  codes. Holds for a pack of any corpus.
+| `goldenCheck`
+| `abiConformance`, and 64 fixed queries return the recorded ids in the recorded order, with
+  scores within 1e-5 x max(1, \|score\|). Only for a pack built from the sample corpus.
+| `checkCartridge`
+| `verifyCartridge` and `goldenCheck`.
+|===
+
+== Verify a pack you received
+
+`verifyCartridge` is provided by the blueprint plugin and works for any pack. Give it the
+directory and the public keys you trust, each with the `keyid` its signature names:
+
+[source,bash]
+----
+./gradlew :blueprints:retrieval-turbovec-rust:verifyCartridge \
+    -PpackDir=/path/to/pack -PtrustedKeys=<keyid>=/path/to/publisher.pub
+----
+
+It fails with one line per problem: a changed artifact, a missing one, a file that is not listed,
+a signature that does not verify, or no signature by a key you trust. Run it before you load the
+pack: loading a native library already runs its code.
+
+A public key file is what `openssl pkey -in key.pem -pubout -out key.pub` writes.
+
+== Call the pack from a host
+
+A host needs the spec's `cartridge_abi.h` and what the descriptor says about the bytes:
+
+* input (`io.input`): `float32`, shape `[n, 256]`, little-endian, row after row;
+* output (`io.output`): `n x top_k` records of 12 bytes, a `uint64` id and a `float32` score,
+  little-endian. An unfilled slot has id 2^64^-1.
+
+`blueprints/retrieval-turbovec-rust/tools/host_example.c` is a complete host in 60 lines:
+
+[source,bash]
+----
+PACK=blueprints/retrieval-turbovec-rust/build/cartridge/retrieval-turbovec-rust-cpu-x86-64
+cc -I runtimes/lfm2-torq/native/include blueprints/retrieval-turbovec-rust/tools/host_example.c -ldl -o host_example
+./host_example $PACK $PACK/artifacts/runtime/libturbovec_cartridge.so
+----
+
+The call order is the same for every batch cartridge:
+
+[source,c]
+----
+ctg_abi_version();                        /* refuse another major version           */
+ctg_preflight(pack_dir, &report);         /* requirements only this machine answers */
+ctg_open(pack_dir, NULL, &cartridge);     /* loads the index                        */
+ctg_session_begin(cartridge, NULL, &session);
+ctg_infer(session, &input, &result);      /* the host lends the input for the call  */
+ctg_result_get_payload(result, &view);    /* the cartridge owns the view            */
+ctg_result_release(result);
+ctg_session_end(session);
+ctg_close(cartridge);
+----
+
+The same program runs the Kotlin pack: pass the other pack directory and its
+`libturbovec_skainet_cartridge.so`. From Python, `tools/golden.py` in `retrieval-turbovec-skainet`
+shows the same calls with `ctypes`.
+
+== Use your own vectors
+
+Write your embeddings as little-endian `float32`, row after row, 256 values per row. Copy
+`profiles/example.cpu-x86-64.json`, set `inputs.corpus.path`, `digest` and `license`, your
+cartridge version and your signing identity, and follow the steps of the table above with your
+profile. Use `abiConformance` in place of `goldenCheck`. Row `i` of the corpus gets id `i`.
+
+The dimension, `top_k` and the bit width are fixed in the recipe's `descriptor_template`.
+
+== Where these packs differ from the spec today
+
+They are complete against spec 0.6, with three stated compromises. Each waits for a decision in
+the spec repository (issue 37 there):
+
+* `modality` is `sensor`, because the list has no value for vectors.
+* There is no retrieval task profile, so the byte layout above is defined by the recipe.
+* The Rust build downloads 40 crates, pinned by `Cargo.lock`, during `build-runtime`. The spec
+  wants all downloads in the `fetch` step, and a source cannot yet be a lockfile.
