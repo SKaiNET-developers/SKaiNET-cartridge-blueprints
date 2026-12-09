@@ -1,0 +1,21 @@
+[package]
+name = "turbovec-cartridge"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+description = "Cartridge Runtime ABI 0.1 over a frozen turbovec index (spike)"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+turbovec = { path = "../turbovec" }
+
+[profile.release]
+opt-level = 3
+
+# Own workspace root on purpose: keeps the upstream workspace manifest and
+# lockfile untouched, so the fork stays a clean mirror plus this directory.
+[workspace]

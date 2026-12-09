@@ -37,6 +37,12 @@ include(":profiles:llm-v1")
 include(":profiles:yolo-v1")
 include(":blueprints:detection-yolov8-iree")
 include(":blueprints:classification-moonshine-v2-head-iree")
+// A Rust runtime behind the Runtime ABI: no Kotlin API, no SKaiNET dependency (spec feasibility spike).
+include(":blueprints:retrieval-turbovec-rust")
+// Its twin on SKaiNET's Kotlin port of turbovec, serving the same index file: Kotlin API and recipe, and the Runtime
+// ABI as a Kotlin/Native library.
+include(":blueprints:retrieval-turbovec-skainet")
+include(":runtimes:turbovec-skainet")
 // Its Kotlin API needs no LFM2 module; only the export step resolves the exporter, when it runs.
 include(":blueprints:generator-lfm25-350m-torq")
 // Its runtime: the Cartridge Runtime ABI over that blueprint's decoder, a Kotlin/Native shared library for the board.

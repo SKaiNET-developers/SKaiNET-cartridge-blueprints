@@ -1,0 +1,24 @@
+{
+  "spec_version": "0.6",
+  "kind": "materialization-profile",
+  "blueprint": {
+    "id": "retrieval-turbovec-skainet",
+    "version": "0.1.0"
+  },
+  "target": "cpu-x86-64",
+  "cartridge": {
+    "version": "0.1.0"
+  },
+  "inputs": {
+    "corpus": {
+      "path": "../../retrieval-turbovec-rust/build/sample/corpus.f32",
+      "license": "CC0-1.0",
+      "digest": "sha256:67cdc4f546716bba6e9aacc426c0af832040b01f5408f533f5dd2c3cef892f14"
+    }
+  },
+  "signing": {
+    "keyid": "my-dev-key",
+    "signer": "<you>",
+    "key_ref": "CARTRIDGE_SIGNING_KEY"
+  }
+}

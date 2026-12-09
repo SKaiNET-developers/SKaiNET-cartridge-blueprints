@@ -1,0 +1,5 @@
+/* The library exports the Cartridge Runtime ABI and nothing else. */
+{
+  global: ctg_*;
+  local: *;
+};
