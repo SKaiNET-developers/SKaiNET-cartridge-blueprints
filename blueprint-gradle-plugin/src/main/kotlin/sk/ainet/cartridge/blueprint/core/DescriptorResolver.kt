@@ -27,10 +27,10 @@ object DescriptorResolver {
     }
 
     /** Output roles that carry the model itself: a blueprint without a flavor-less one has no base model. */
-    private val MODEL_ROLES = setOf("model", "weights")
+    internal val MODEL_ROLES = setOf("model", "weights")
 
     /** [override] over [base]: objects merge key by key, recursively; anything else replaces. */
-    private fun deepMerge(base: JsonElement?, override: JsonElement): JsonElement =
+    internal fun deepMerge(base: JsonElement?, override: JsonElement): JsonElement =
         if (base is JsonObject && override is JsonObject) {
             JsonObject(LinkedHashMap<String, JsonElement>(base).apply { override.forEach { (k, v) -> put(k, deepMerge(base[k], v)) } })
         } else {
@@ -38,7 +38,7 @@ object DescriptorResolver {
         }
 
     /** The descriptor schema's explicit "not measured" form: `unmeasured` plus which harness would measure it. */
-    private val UNMEASURED_QUALITY: JsonObject = buildJsonObject {
+    internal val UNMEASURED_QUALITY: JsonObject = buildJsonObject {
         put("unmeasured", JsonPrimitive(true))
         put("harness", JsonPrimitive("none run at materialization — supply measurements.quality in the profile"))
     }

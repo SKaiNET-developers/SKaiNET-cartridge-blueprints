@@ -1,9 +1,4 @@
 import groovy.json.JsonSlurper
-import kotlinx.serialization.json.JsonObject
-import sk.ainet.cartridge.blueprint.core.DescriptorResolver
-import sk.ainet.cartridge.blueprint.core.Documents
-import sk.ainet.cartridge.blueprint.core.EffectiveLicense
-import sk.ainet.cartridge.blueprint.core.InputResolver
 
 // Blueprint: a frozen TurboQuant vector index served by the upstream Rust turbovec crate.
 //
@@ -30,39 +25,8 @@ val work = layout.buildDirectory.dir("blueprint/work")
 val glueCrate = providers.gradleProperty("turbovecCartridgeCrate")
     .orElse(rootDir.resolve("runtimes/turbovec-rust").path)
 
-// ------------------------------------------------------------------------------------------------------------
-// The descriptor materializeCartridge will write, for the runtime to embed. Resolved exactly as the
-// Materializer resolves it, input licenses included.
-// ------------------------------------------------------------------------------------------------------------
-
-abstract class ResolveRuntimeDescriptor : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val recipe: RegularFileProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val profile: RegularFileProperty
-    @get:OutputDirectory abstract val destination: DirectoryProperty
-
-    @TaskAction fun resolve() {
-        val bp = Documents.blueprint(recipe.get().asFile)
-        val pf = Documents.profile(profile.get().asFile)
-        Documents.requireMatch(bp, pf)
-        val inputs = InputResolver.resolve(bp, pf)
-        val b = bp.value
-        val outputs = b.outputs.filter { it.flavor == null || it.flavor in pf.value.flavors }
-        val upstream = outputs.flatMap { o -> o.derivedFrom.mapNotNull { b.source(it)?.license ?: inputs[it]?.license } }
-        val descriptor = DescriptorResolver.resolve(b, pf.value, EffectiveLicense.compute(b.license, upstream))
-        val out = destination.get().asFile
-        out.deleteRecursively(); out.mkdirs()
-        out.resolve("descriptor.json").writeText(Documents.json.encodeToString(JsonObject.serializer(), descriptor) + "\n")
-    }
-}
-
-val resolveRuntimeDescriptor = tasks.register<ResolveRuntimeDescriptor>("resolveDescriptor") {
-    group = "cartridge blueprint steps"
-    description = "The descriptor materializeCartridge will write, for the runtime to embed (ctg_descriptor_json)."
-    recipe.set(blueprint.blueprintFile)
-    profile.set(blueprint.profileFile)
-    destination.set(work.map { it.dir("descriptor") })
-}
-val descriptorFile = resolveRuntimeDescriptor.flatMap { it.destination.file("descriptor.json") }
+// The descriptor materializeCartridge will write, for the runtime to embed: the plugin's blueprintResolveDescriptor.
+val descriptorFile = blueprint.resolvedDescriptorFile
 
 // ------------------------------------------------------------------------------------------------------------
 // build-runtime: unpack the fetched archive, put the glue crate next to the turbovec crate, cargo build.
@@ -88,7 +52,7 @@ val pinnedCargo = blueprint.target.map { it.toolchain.getValue("cargo") }
 val buildRuntime = tasks.register<Exec>("buildRuntime") {
     group = "cartridge blueprint steps"
     description = "cargo build --release --locked: the ABI library with the resolved descriptor embedded, and build_index."
-    dependsOn(unpackSource, resolveRuntimeDescriptor)
+    dependsOn(unpackSource, descriptorFile)
     val crate = work.map { it.dir("src/turbovec-$revision/turbovec-cartridge") }
     val descriptor = descriptorFile
     val targetDir = cargoTarget
@@ -139,3 +103,9 @@ val buildIndex = tasks.register<Exec>("buildIndex") {
 
 blueprint.product("native-runtime", buildRuntime.map { runtimeLibrary.get() })
 blueprint.product("index", buildIndex.map { indexFile.get() })
+// What provenance records for cargo is what this machine ran. buildRuntime refuses any other version than the pinned
+// one, so the two agree; the report keeps that true if the refusal is ever relaxed.
+blueprint.toolUsed(
+    "cargo",
+    providers.exec { commandLine("cargo", "--version") }.standardOutput.asText.map { out -> out.trim().split(" ").getOrNull(1) ?: out.trim() },
+)

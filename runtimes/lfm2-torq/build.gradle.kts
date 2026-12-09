@@ -88,12 +88,17 @@ val linkCartridge = tasks.named("linkCartridgeReleaseSharedLinuxArm64") {
 
 // `build`/`assemble` must not need Docker or the local-only image: the link runs only when asked for by name or
 // through the blueprint's materializeCartridge.
-// A disabled task's dependencies still run, so the blueprint's resolveRuntimeDescriptor is gated the same way.
+// A disabled task's dependencies still run, so the descriptor task of this runtime's blueprint is gated the same way.
+// Only this project's tasks and that one task: other runtimes have tasks of the same names.
+val ownBlueprint = ":blueprints:generator-lfm25-350m-torq"
 gradle.taskGraph.whenReady {
-    val wanted = allTasks.any { it.path.endsWith(":materializeCartridge") } ||
+    val wanted = allTasks.any { it.path == "$ownBlueprint:materializeCartridge" } ||
         gradle.startParameter.taskNames.any { it.contains("linkCartridge") || it.contains("buildTorqNative") }
-    allTasks.filter { it.name == "buildTorqNative" || it.name.startsWith("linkCartridge") || it.name == "resolveRuntimeDescriptor" }
-        .forEach { it.enabled = wanted }
+    val own = "${project.path}:"
+    allTasks.filter {
+        (it.path.startsWith(own) && (it.name == "buildTorqNative" || it.name.startsWith("linkCartridge"))) ||
+            it.path == "$ownBlueprint:blueprintResolveDescriptor"
+    }.forEach { it.enabled = wanted }
 }
 
 /** The library and its native report, for the blueprint's products. */

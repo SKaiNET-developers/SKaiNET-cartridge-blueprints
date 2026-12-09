@@ -16,7 +16,7 @@
       "params": 135000000
     },
     "io": {
-      "mode": "stream",
+      "mode": "streaming",
       "input": {
         "dtype": "utf8-text",
         "shape": [
