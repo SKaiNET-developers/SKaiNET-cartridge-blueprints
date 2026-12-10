@@ -8,6 +8,8 @@ The cartridge specification has its own
 
 ## Unreleased
 
+## 0.5.0 (2026-12-10)
+
 - New: `cartridge-host`, an included build with two libraries for the host side of a cartridge.
   `sk.ainet.cartridge:cartridge-pack` reads and verifies a pack (`PackVerifier`, `CanonicalJson`, `Digests`, the
   four spec schemas); it is the code `verifyCartridge` ran, moved out of the plugin, which now depends on it.
