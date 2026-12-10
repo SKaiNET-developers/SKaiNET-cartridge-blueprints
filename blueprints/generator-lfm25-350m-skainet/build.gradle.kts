@@ -12,7 +12,7 @@ import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.Classpath
 import org.gradle.process.CommandLineArgumentProvider
-import sk.ainet.cartridge.blueprint.core.CanonicalJson
+import sk.ainet.cartridge.pack.CanonicalJson
 import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.gradle.MaterializeCartridgeTask

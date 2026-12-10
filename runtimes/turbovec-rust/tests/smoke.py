@@ -83,7 +83,7 @@ def main():
     check("abi version is 0.1", lib.ctg_abi_version() == 1)
     descriptor_bytes = lib.ctg_descriptor_json()
     desc = json.loads(descriptor_bytes)
-    dim = desc["io"]["input"]["shape"][1]
+    dim = desc["attributes"]["embedding_dimensions"]
     k = desc["attributes"]["top_k"]
     bits = desc["attributes"]["bit_width"]
 

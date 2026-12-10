@@ -1,42 +1,20 @@
 package sk.ainet.cartridge.blueprint.core
 
-import io.github.optimumcode.json.schema.ErrorCollector
-import io.github.optimumcode.json.schema.JsonSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import sk.ainet.cartridge.blueprint.model.Blueprint
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.cartridge.blueprint.model.Profile
+import sk.ainet.cartridge.pack.Digests
+import sk.ainet.cartridge.pack.SpecSchema
 import java.io.File
 
-/** The four spec schemas, bundled at the spec revision recorded in `schema/SOURCE.txt`. */
-enum class SpecSchema(private val resource: String) {
-    BLUEPRINT("cartridge-blueprint.schema.json"),
-    PROFILE("materialization-profile.schema.json"),
-    DESCRIPTOR("cartridge-descriptor.schema.json"),
-    MANIFEST("cartridge-manifest.schema.json"),
-    ;
-
-    private val schema: JsonSchema by lazy {
-        val text = SpecSchema::class.java.getResourceAsStream("/sk/ainet/cartridge/blueprint/schema/$resource")
-            ?.reader()?.use { it.readText() }
-            ?: error("Bundled schema $resource is missing from the plugin jar")
-        JsonSchema.fromDefinition(text)
-    }
-
-    /** Returns one line per violation, `<json pointer>: <message>`; empty when valid. */
-    fun violations(instance: JsonElement): List<String> {
-        val errors = mutableListOf<String>()
-        schema.validate(instance, ErrorCollector { e -> errors += "${e.objectPath}: ${e.message}" })
-        return errors
-    }
-
-    fun require(instance: JsonElement, what: String) {
-        val v = violations(instance)
-        if (v.isNotEmpty()) {
-            throw MaterializationException("$what does not conform to $resource:\n" + v.joinToString("\n") { "  - $it" })
-        }
+/** Fails with one line per violation when [instance] does not fit this schema. */
+fun SpecSchema.require(instance: JsonElement, what: String) {
+    val v = violations(instance)
+    if (v.isNotEmpty()) {
+        throw MaterializationException("$what does not conform to $resource:\n" + v.joinToString("\n") { "  - $it" })
     }
 }
 

@@ -1,7 +1,6 @@
-package sk.ainet.cartridge.blueprint
+package sk.ainet.cartridge.pack
 
 import kotlinx.serialization.json.Json
-import sk.ainet.cartridge.blueprint.core.CanonicalJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

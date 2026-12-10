@@ -1,4 +1,4 @@
-package sk.ainet.cartridge.blueprint.core
+package sk.ainet.cartridge.pack
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

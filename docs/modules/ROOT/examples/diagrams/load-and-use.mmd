@@ -1,0 +1,36 @@
+sequenceDiagram
+  participant B as Builder
+  participant H as Host
+  participant V as Verifier
+  participant R as Runtime library in the pack
+  B->>H: pack_dir, built and signed (materializeCartridge)
+  Note over H,V: Before load, no code of the pack runs
+  H->>V: verify(pack_dir, trusted keys)
+  V-->>H: verified, or refusal (PackException)
+  Note over H,R: Load, the pack's code runs from here on
+  H->>R: load the artifact of role runtime
+  H->>R: ctg_abi_version()
+  R-->>H: major, minor (refuse another major)
+  H->>R: ctg_descriptor_json()
+  R-->>H: descriptor (refuse if not the pack's)
+  H->>R: ctg_preflight(pack_dir)
+  R-->>H: ok, or CTG_E_PREFLIGHT with the reason
+  H->>R: ctg_open(pack_dir)
+  R-->>H: cartridge handle, or CTG_E_LOAD
+  Note over H,R: Use
+  loop one session per inference or stream
+    H->>R: ctg_session_begin(cartridge)
+    R-->>H: session handle
+    alt batch
+      H->>R: ctg_infer(session, input bytes)
+      R-->>H: one FINAL result
+    else streaming
+      H->>R: ctg_push(session, chunk), repeated
+      H->>R: ctg_pull(session), repeated
+      R-->>H: PARTIAL, FINAL or ENDPOINT results
+      H->>R: ctg_flush(session), then ctg_pull until empty
+    end
+    H->>R: ctg_result_release(result)
+    H->>R: ctg_session_end(session)
+  end
+  H->>R: ctg_close(cartridge)

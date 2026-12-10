@@ -2,16 +2,16 @@ package sk.ainet.cartridge.blueprint
 
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.Materializer
-import sk.ainet.cartridge.blueprint.core.PackVerifier
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
-import sk.ainet.cartridge.blueprint.model.MaterializationException
 import java.io.File
 import java.security.PublicKey
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import sk.ainet.cartridge.pack.PackException
+import sk.ainet.cartridge.pack.PackVerifier
 
 /** The host-side check, against packs the materializer wrote and then something changed. */
 class PackVerifierTest {
@@ -31,7 +31,7 @@ class PackVerifierTest {
     }
 
     private fun failure(s: Signed, keys: Map<String, PublicKey> = mapOf("test-key" to s.key)): String =
-        assertFailsWith<MaterializationException> { PackVerifier.verify(s.pack, keys) }.message!!
+        assertFailsWith<PackException> { PackVerifier.verify(s.pack, keys) }.message!!
 
     @Test
     fun `a pack as materialized verifies under the key that signed it`() {
@@ -93,10 +93,10 @@ class PackVerifierTest {
         val fetched = Selection.sources(blueprint.value, profile.value).associate { it.name to fetcher.fetch(it) }
         val pack = Materializer(blueprint, profile, fetched, f.productMap, "test-materializer@0")
             .materialize(File(f.root, "out/pack"), null).packDir
-        val unsigned = assertFailsWith<MaterializationException> { PackVerifier.verify(pack, mapOf("test-key" to Fixture.keyPair().second)) }
+        val unsigned = assertFailsWith<PackException> { PackVerifier.verify(pack, mapOf("test-key" to Fixture.keyPair().second)) }
         assertContains(unsigned.message!!, "signatures")
 
-        val notAPack = assertFailsWith<MaterializationException> { PackVerifier.verify(f.root, emptyMap()) }
+        val notAPack = assertFailsWith<PackException> { PackVerifier.verify(f.root, emptyMap()) }
         assertContains(notAPack.message!!, "Not a pack")
     }
 }

@@ -7,9 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import sk.ainet.cartridge.blueprint.core.CanonicalJson
 import sk.ainet.cartridge.blueprint.core.DescriptorResolver
-import sk.ainet.cartridge.blueprint.core.Digests
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.EffectiveLicense
 import sk.ainet.cartridge.blueprint.core.InputResolver
@@ -18,7 +16,6 @@ import sk.ainet.cartridge.blueprint.core.Materializer
 import sk.ainet.cartridge.blueprint.core.PackDescriptor
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
-import sk.ainet.cartridge.blueprint.core.SpecSchema
 import sk.ainet.cartridge.blueprint.core.TemplateCheck
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.data.source.CachePolicy
@@ -35,6 +32,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import sk.ainet.cartridge.pack.SpecSchema
+import sk.ainet.cartridge.pack.Digests
+import sk.ainet.cartridge.pack.CanonicalJson
+import sk.ainet.cartridge.blueprint.core.require
 
 class MaterializerTest {
 

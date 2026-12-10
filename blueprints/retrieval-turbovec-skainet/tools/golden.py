@@ -59,7 +59,7 @@ class Pack:
         self.dir = Path(pack_dir)
         self.manifest = json.loads((self.dir / "manifest.json").read_text())
         self.descriptor = json.loads((self.dir / "descriptor.json").read_text())
-        self.dim = self.descriptor["io"]["input"]["shape"][1]
+        self.dim = self.descriptor["attributes"]["embedding_dimensions"]
         self.k = self.descriptor["attributes"]["top_k"]
         self.index_path = self.dir / self.descriptor["attributes"]["index_artifact"]
         runtime = next(a["path"] for a in self.manifest["artifacts"] if a["role"] == "runtime")

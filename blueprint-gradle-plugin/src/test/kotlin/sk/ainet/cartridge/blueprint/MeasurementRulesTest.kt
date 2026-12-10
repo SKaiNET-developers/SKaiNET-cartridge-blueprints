@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.MeasurementRules
-import sk.ainet.cartridge.blueprint.core.SpecSchema
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import java.io.File
 import kotlin.test.Test
@@ -20,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import sk.ainet.cartridge.pack.SpecSchema
 
 /** Spec 0.6, ADR-020: measurement entries in the profile, the derived `performance` / `quality`, and the rules a schema cannot express. */
 class MeasurementRulesTest {

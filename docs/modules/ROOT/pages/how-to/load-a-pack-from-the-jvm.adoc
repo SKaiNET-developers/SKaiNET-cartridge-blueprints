@@ -1,0 +1,154 @@
+= Load a pack from the JVM
+:description: Verify a cartridge pack, load its runtime library and call it from Kotlin or Java with cartridge-host-jvm.
+
+`cartridge-host-jvm` is a host library for the JVM. It verifies a pack, loads the pack's runtime
+library and calls it through the Cartridge Runtime ABI. It works with any pack whose runtime
+exports the ABI, whatever language that runtime is written in. For the picture of what happens,
+see xref:explanation/pack-anatomy-and-lifecycle.adoc[What a pack holds and how a host uses it].
+
+== What you need
+
+* Java 22 or newer. The library calls native code with `java.lang.foreign`, so there is no JNI
+  code to compile.
+* A pack for the machine the JVM runs on, and the public key of whoever signed it.
+  xref:how-to/build-and-check-a-pack.adoc[Build, verify and call a pack end to end] makes two.
+* The JVM option `--enable-native-access=ALL-UNNAMED` (or your module name). Without it, Java 24
+  and newer print a warning at the first native call.
+
+== Add the dependency
+
+[source,kotlin]
+----
+dependencies {
+    implementation("sk.ainet.cartridge:cartridge-host-jvm:<version>")
+}
+----
+
+It brings `cartridge-pack`, the verifier, which has no native code and runs on Java 21. Until a
+release carries both, publish them to your local Maven repository:
+
+[source,bash]
+----
+./gradlew -p cartridge-host publishToMavenLocal
+----
+
+== Open a pack and call it
+
+[source,kotlin]
+----
+val trusted = mapOf("publisher-2026" to PackVerifier.parsePublicKey(File("publisher.pub").readText()))
+
+Cartridge.open(Path.of("/path/to/pack"), trusted).use { cartridge ->
+    println("${cartridge.id} ${cartridge.version}, signed by ${cartridge.verifiedBy}")
+    cartridge.session().use { session ->
+        val output: ByteArray = session.infer(input)
+    }
+}
+----
+
+`Cartridge.open` does five things in this order and stops at the first that fails:
+
+. verifies the pack: schemas, the digest of every file, no unlisted file, a signature by one of
+  your keys. Nothing of the pack is loaded before this passes;
+. loads the artifact of role `runtime`;
+. refuses a runtime with another ABI major version, and one that embeds another descriptor than
+  the pack's `descriptor.json`;
+. calls `ctg_preflight`, which checks what only this machine can answer;
+. calls `ctg_open`.
+
+The key id is the `keyid` of the signature you trust; the key file is what
+`openssl pkey -in key.pem -pubout -out key.pub` writes.
+
+== What the bytes are
+
+The library moves bytes and knows no task. `cartridge.descriptor` says what they are. For a
+retrieval pack:
+
+[source,kotlin]
+----
+val attributes = cartridge.descriptor.getValue("attributes").jsonObject
+val dim = attributes.getValue("embedding_dimensions").jsonPrimitive.int
+val topK = attributes.getValue("top_k").jsonPrimitive.int
+
+val input = ByteBuffer.allocate(4 * dim).order(ByteOrder.LITTLE_ENDIAN)
+query.forEach(input::putFloat)                       // float32, little-endian
+
+val records = ByteBuffer.wrap(session.infer(input.array())).order(ByteOrder.LITTLE_ENDIAN)
+for (rank in 0 until topK) {
+    val id = records.getLong(12 * rank)              // uint64; 2^64-1 marks an unfilled slot
+    val score = records.getFloat(12 * rank + 8)
+}
+----
+
+`cartridge-host/retrieval-host-sample` is this program in full. It asks the question of
+`tools/host_example.c`, and CI requires that both hosts print the same answer from both packs:
+
+[source,bash]
+----
+PACK=$PWD/blueprints/retrieval-turbovec-rust/build/cartridge/retrieval-turbovec-rust-cpu-x86-64
+./gradlew -q -p cartridge-host :retrieval-host-sample:run \
+    --args="$PACK e2e-throwaway=$PWD/build/turbovec-e2e/key.pub"
+----
+
+== Streaming cartridges
+
+A cartridge whose descriptor says `io.mode: streaming` takes `push`, `pull` and `flush` in place
+of `infer`:
+
+[source,kotlin]
+----
+cartridge.session().use { session ->
+    for (chunk in chunks) {
+        session.push(chunk)
+        while (true) handle(session.pull() ?: break)   // CartridgeResult: kind and payload
+    }
+    session.flush()
+    while (true) handle(session.pull() ?: break)       // null after flush: the stream is drained
+}
+----
+
+The library's tests run this against a small cartridge written in C for them. No streaming pack of
+this repository has been loaded through it yet.
+
+== Errors
+
+[cols="2,4",options="header"]
+|===
+| Exception | When
+
+| `PackException`
+| The pack does not verify, has no runtime artifact or several, or its runtime embeds another
+  descriptor. The message lists every problem found.
+
+| `CartridgeException`
+| A call returned a status other than `CTG_OK`, or the library cannot be used. `status` is the
+  ABI status (`PREFLIGHT`, `LOAD`, `ABI_MISMATCH`, `CANCELLED`, ...); the message carries the
+  runtime's `ctg_last_error` text.
+
+| `IllegalStateException`
+| A call on a closed session or cartridge.
+|===
+
+== Threads, sessions and closing
+
+* The calls of one session run one at a time; a second thread waits. Use one session per thread
+  to run in parallel, if the cartridge allows parallel sessions (the turbovec packs do).
+* `session.cancel()` may be called from another thread. The running call fails with `CANCELLED`,
+  and the session then accepts only `close`.
+* `cartridge.close()` ends the sessions that are still open.
+* The runtime library stays loaded until the process ends. A runtime may run threads of its own,
+  and unloading code under a running thread crashes the process.
+
+== A pack that was verified elsewhere
+
+`Cartridge.openUnverified(packDir)` skips step 1. Use it only for a pack that was verified where
+it was staged and that nobody else could change since: the call runs the pack's code.
+
+== Limits
+
+* 64-bit platforms. Tested on x86_64 Linux only.
+* One runtime artifact is loaded. For a pack that lists several, name one:
+  `Cartridge.open(packDir, trusted, runtimeLibrary = Path.of("artifacts/runtime/..."))`.
+* The host does not check `target` or `requirements` of the descriptor itself; a library for
+  another platform fails at load, and unmet requirements at `ctg_preflight`.
+* Input and output are copied between the Java heap and native memory on every call.

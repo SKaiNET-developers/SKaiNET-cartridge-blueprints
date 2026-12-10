@@ -6,6 +6,7 @@ import sk.ainet.cartridge.blueprint.model.Blueprint
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.cartridge.blueprint.model.Profile
 import java.io.File
+import sk.ainet.cartridge.pack.Digests
 
 /** A declared input as the profile supplied it: the local file, its license, and the digest it has now. */
 data class ResolvedInput(val file: File, val license: String, val digest: String)

@@ -1,11 +1,11 @@
 package sk.ainet.cartridge.blueprint
 
-import sk.ainet.cartridge.blueprint.core.Digests
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.security.PublicKey
 import java.util.Base64
+import sk.ainet.cartridge.pack.Digests
 
 /**
  * A complete synthetic blueprint on disk: a "publisher" directory served over `file:`, a blueprint that pins

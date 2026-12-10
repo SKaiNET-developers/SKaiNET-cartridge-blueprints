@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import sk.ainet.cartridge.blueprint.model.Blueprint
 import sk.ainet.cartridge.blueprint.model.MaterializationException
+import sk.ainet.cartridge.pack.SpecSchema
 
 /**
  * What a blueprint's `descriptor_template` already makes invalid, before any profile exists.

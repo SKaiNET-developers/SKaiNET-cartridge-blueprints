@@ -13,6 +13,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Base64
+import sk.ainet.cartridge.pack.CanonicalJson
 
 /**
  * Step 10. Same construction as the spec's `sign_manifest.py`: Ed25519 over the ASCII hex digest of the

@@ -1,0 +1,22 @@
+{
+  "spec_version": "0.6",
+  "id": "stub-echo-cpu",
+  "version": "0.1.0",
+  "family": "stub",
+  "execution_mode": "native",
+  "modality": "sensor",
+  "task": "retrieval",
+  "io": {
+    "mode": "batch",
+    "input": { "dtype": "uint8", "shape": [null] },
+    "output": { "dtype": "uint8", "shape": [null] }
+  },
+  "attributes": {
+    "note": "The test cartridge of cartridge-host-jvm: ctg_infer returns the input reversed. Not a model."
+  },
+  "license": "MIT",
+  "target": { "hardware": "any 64-bit CPU", "abi": "host", "accelerator": "none" },
+  "requirements": { "needs_accelerator": false },
+  "performance": { "measured_on": "not measured: a test double" },
+  "quality": { "unmeasured": true, "harness": "none: a test double has no quality to measure" }
+}

@@ -1,10 +1,10 @@
-package sk.ainet.cartridge.blueprint.core
+package sk.ainet.cartridge.pack
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import sk.ainet.cartridge.blueprint.model.MaterializationException
 import java.io.File
 import java.security.KeyFactory
 import java.security.PublicKey
@@ -27,21 +27,44 @@ import java.util.Base64
  */
 object PackVerifier {
 
-    data class Report(val id: String, val version: String, val artifacts: Int, val verifiedKeyIds: List<String>)
+    /** What a pack directory holds, as parsed. From [verify] it is what was checked; from [read] nothing is checked but the schemas. */
+    class Pack(val dir: File, val manifest: JsonObject, val descriptor: JsonObject) {
+        val id: String get() = manifest.string("id")!!
+        val version: String get() = manifest.string("version")!!
+
+        /** The files of the artifacts with this role, in manifest order. */
+        fun artifacts(role: String): List<File> = (manifest.getValue("artifacts") as JsonArray).map { it.jsonObject }
+            .filter { it.string("role") == role }
+            .map { File(dir, it.string("path")!!) }
+    }
+
+    data class Report(val id: String, val version: String, val artifacts: Int, val verifiedKeyIds: List<String>, val pack: Pack)
+
+    /**
+     * Parses a pack without checking digests or signatures: for a pack that was verified where it was staged
+     * (spec, threat model, shape A). Fails when `manifest.json` or `descriptor.json` is missing or does not fit its schema.
+     */
+    fun read(packDir: File): Pack {
+        val manifestFile = File(packDir, "manifest.json")
+        val descriptorFile = File(packDir, "descriptor.json")
+        for (f in listOf(manifestFile, descriptorFile)) {
+            if (!f.isFile) throw PackException("Not a pack: ${packDir.path} has no ${f.name}")
+        }
+        val manifest = parse(manifestFile)
+        val descriptor = parse(descriptorFile)
+        val problems = SpecSchema.MANIFEST.violations(manifest).map { "manifest.json $it" } +
+            SpecSchema.DESCRIPTOR.violations(descriptor).map { "descriptor.json $it" }
+        if (problems.isNotEmpty()) fail(packDir, problems)
+        return Pack(packDir, manifest, descriptor)
+    }
 
     /** [trustedKeys]: keyid → public key, the host's trust store for this cartridge. */
     fun verify(packDir: File, trustedKeys: Map<String, PublicKey>): Report {
         val problems = mutableListOf<String>()
+        val pack = read(packDir)   // the checks below read fields the schemas guarantee
+        val manifest = pack.manifest
+        val descriptor = pack.descriptor
         val manifestFile = File(packDir, "manifest.json")
-        val descriptorFile = File(packDir, "descriptor.json")
-        for (f in listOf(manifestFile, descriptorFile)) {
-            if (!f.isFile) throw MaterializationException("Not a pack: ${packDir.path} has no ${f.name}")
-        }
-        val manifest = parse(manifestFile)
-        val descriptor = parse(descriptorFile)
-        problems += SpecSchema.MANIFEST.violations(manifest).map { "manifest.json $it" }
-        problems += SpecSchema.DESCRIPTOR.violations(descriptor).map { "descriptor.json $it" }
-        if (problems.isNotEmpty()) fail(packDir, problems)   // the checks below read fields the schemas guarantee
 
         for (field in listOf("id", "version")) {
             if (manifest[field] != descriptor[field]) problems += "manifest and descriptor disagree on `$field`"
@@ -91,14 +114,14 @@ object PackVerifier {
             problems += "no signature by a trusted key (trusted: ${trustedKeys.keys.sorted()})"
         }
         if (problems.isNotEmpty()) fail(packDir, problems)
-        return Report(manifest.string("id")!!, manifest.string("version")!!, artifacts.size, verified)
+        return Report(pack.id, pack.version, artifacts.size, verified, pack)
     }
 
     /** An X.509 `-----BEGIN PUBLIC KEY-----` PEM, as `openssl pkey -pubout` writes it. */
     fun parsePublicKey(pem: String): PublicKey {
         val body = pem.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("-----") }.joinToString("")
         if (body.isEmpty() || !pem.contains("BEGIN PUBLIC KEY")) {
-            throw MaterializationException(
+            throw PackException(
                 "A trusted key is not a public-key PEM (`-----BEGIN PUBLIC KEY-----`). " +
                     "Write one with: openssl pkey -in key.pem -pubout -out key.pub",
             )
@@ -106,18 +129,18 @@ object PackVerifier {
         return try {
             KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(body)))
         } catch (e: Exception) {
-            throw MaterializationException("A trusted key could not be read as an Ed25519 public key: ${e.message}", e)
+            throw PackException("A trusted key could not be read as an Ed25519 public key: ${e.message}", e)
         }
     }
 
     private fun parse(file: File): JsonObject = try {
-        Documents.json.parseToJsonElement(file.readText()).jsonObject
+        Json.parseToJsonElement(file.readText()).jsonObject
     } catch (e: Exception) {
-        throw MaterializationException("${file.path} is not a JSON object: ${e.message}", e)
+        throw PackException("${file.path} is not a JSON object: ${e.message}", e)
     }
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun fail(packDir: File, problems: List<String>): Nothing =
-        throw MaterializationException("The pack ${packDir.path} does not verify:\n" + problems.joinToString("\n") { "  - $it" })
+        throw PackException("The pack ${packDir.path} does not verify:\n" + problems.joinToString("\n") { "  - $it" })
 }

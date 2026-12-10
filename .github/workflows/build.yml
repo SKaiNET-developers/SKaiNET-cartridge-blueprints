@@ -44,6 +44,13 @@ jobs:
           GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
         run: ./gradlew --no-daemon --stacktrace build
 
+      # An included build: `build` above compiles what it needs of it, and runs none of its tests.
+      # cartridge-host-jvm's tests compile a small cartridge in C and call it through the Runtime ABI.
+      - name: Test the host libraries
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+        run: ./gradlew --no-daemon --stacktrace -p cartridge-host check
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -105,4 +112,20 @@ jobs:
           for id in retrieval-turbovec-rust retrieval-turbovec-skainet; do
             pack="blueprints/$id/build/cartridge/$id-cpu-x86-64"
             "$RUNNER_TEMP/host_example" "$pack" "$pack"/artifacts/runtime/*.so
+          done
+
+      # cartridge-host-jvm: verify against the key, load, ask the C host's question. The answer must be the C host's,
+      # on the same kernel (see the how-to on the Rust engine's CPU-dependent kernel).
+      - name: A JVM host verifies and loads both packs, and answers as the C host
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+          TURBOVEC_NO_VECTOR_MAJOR: "1"
+        run: |
+          for id in retrieval-turbovec-rust retrieval-turbovec-skainet; do
+            pack="$PWD/blueprints/$id/build/cartridge/$id-cpu-x86-64"
+            "$RUNNER_TEMP/host_example" "$pack" "$pack"/artifacts/runtime/*.so > "$RUNNER_TEMP/c-$id.txt"
+            ./gradlew --no-daemon -q -p cartridge-host :retrieval-host-sample:run \
+              --args="$pack e2e-throwaway=$PWD/build/turbovec-e2e/key.pub" > "$RUNNER_TEMP/jvm-$id.txt"
+            cat "$RUNNER_TEMP/jvm-$id.txt"
+            diff "$RUNNER_TEMP/c-$id.txt" "$RUNNER_TEMP/jvm-$id.txt"
           done

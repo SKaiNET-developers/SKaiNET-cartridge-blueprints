@@ -1,0 +1,19 @@
+stateDiagram-v2
+  [*] --> Verified: verify(pack_dir, keys)
+  Verified --> Loaded: load the runtime library
+  Loaded --> Ready: version and descriptor match, ctg_preflight ok
+  Ready --> Open: ctg_open
+  Open --> Open: ctg_session_begin, ctg_session_end
+  Open --> Closed: ctg_close, after the last session
+  Closed --> Open: ctg_open again
+  state "One session" as S {
+    [*] --> Active: ctg_session_begin
+    Active --> Active: ctg_infer, ctg_push, ctg_pull
+    Active --> Flushed: ctg_flush
+    Flushed --> Flushed: ctg_pull until empty
+    Active --> Cancelled: ctg_cancel
+    Flushed --> Cancelled: ctg_cancel
+    Active --> [*]: ctg_session_end
+    Flushed --> [*]: ctg_session_end
+    Cancelled --> [*]: ctg_session_end
+  }
