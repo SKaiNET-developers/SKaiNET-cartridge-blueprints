@@ -32,6 +32,7 @@ import sk.ainet.cartridge.blueprint.core.Loaded
 import sk.ainet.cartridge.blueprint.core.CanonicalJson
 import sk.ainet.cartridge.blueprint.core.Materializer
 import sk.ainet.cartridge.blueprint.core.PackDescriptor
+import sk.ainet.cartridge.blueprint.core.PackVerifier
 import sk.ainet.cartridge.blueprint.core.TemplateCheck
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
@@ -83,6 +84,8 @@ abstract class BlueprintExtension @javax.inject.Inject constructor(private val p
     internal abstract val productPaths: MapProperty<String, String>
     internal abstract val productFiles: ConfigurableFileCollection
     internal abstract val toolsUsed: MapProperty<String, String>
+    internal abstract val trustedKeys: MapProperty<String, String>
+    internal lateinit var materializeTask: org.gradle.api.tasks.TaskProvider<MaterializeCartridgeTask>
     internal lateinit var fetchTask: org.gradle.api.tasks.TaskProvider<BlueprintFetchTask>
     internal lateinit var resolveDescriptorTask: org.gradle.api.tasks.TaskProvider<BlueprintResolveDescriptorTask>
 
@@ -111,6 +114,21 @@ abstract class BlueprintExtension @javax.inject.Inject constructor(private val p
 
     fun toolUsed(name: String, version: String) {
         toolsUsed.put(name, version)
+    }
+
+    /**
+     * The pack `materializeCartridge` writes for the given profile: `<outputDir>/<cartridge id>`. Depends on the
+     * task, for a step that runs against the finished pack (a golden run, a conformance check).
+     */
+    val packDir: Provider<org.gradle.api.file.Directory>
+        get() = materializeTask.flatMap { it.outputDir }.zip(target) { out, t -> out.dir(t.cartridgeId) }
+
+    /**
+     * A key `verifyCartridge` trusts: the `keyid` a manifest signature names, and the public key as a PEM file
+     * (`openssl pkey -in key.pem -pubout`). On the command line: `-PtrustedKeys=<keyid>=<file>[,<keyid>=<file>]`.
+     */
+    fun trustedKey(keyId: String, publicKeyPem: File) {
+        trustedKeys.put(keyId, publicKeyPem.absolutePath)
     }
 
     /**
@@ -263,7 +281,7 @@ class BlueprintPlugin : Plugin<Project> {
         }
         ext.fetchTask = fetch
 
-        project.tasks.register("materializeCartridge", MaterializeCartridgeTask::class.java) {
+        ext.materializeTask = project.tasks.register("materializeCartridge", MaterializeCartridgeTask::class.java) {
             group = GROUP
             description = "Resolves the descriptor, packs the pack_dir with a manifest naming the blueprint, and signs it."
             dependsOn(fetch)
@@ -277,6 +295,25 @@ class BlueprintPlugin : Plugin<Project> {
             toolsUsed.set(ext.toolsUsed)
             this.materializerId.set(materializerId)
             signingKeyFile.set(project.providers.gradleProperty("signingKeyFile").map { project.layout.projectDirectory.file(it) })
+        }
+
+        project.providers.gradleProperty("trustedKeys").orNull?.split(',')?.filter { it.isNotBlank() }?.forEach { entry ->
+            val (keyId, path) = entry.split('=', limit = 2).takeIf { it.size == 2 }
+                ?: throw GradleException("-PtrustedKeys takes <keyid>=<public key PEM>[,<keyid>=<file>], got '$entry'")
+            ext.trustedKey(keyId.trim(), project.file(path.trim()))
+        }
+        project.tasks.register("verifyCartridge", VerifyCartridgeTask::class.java) {
+            group = GROUP
+            description = "Checks a pack as a host does before loading it: schemas, every artifact digest, no unlisted " +
+                "file, a signature by a trusted key. The pack of this build, or -PpackDir=<dir>."
+            val given = project.providers.gradleProperty("packDir").orNull
+            if (given != null) {
+                packDir.set(project.file(given).absolutePath)
+            } else {
+                dependsOn(ext.materializeTask)
+                packDir.set(ext.packDir.map { it.asFile.absolutePath })
+            }
+            trustedKeys.set(ext.trustedKeys)
         }
     }
 
@@ -479,6 +516,38 @@ internal fun link(at: File, target: File) {
         java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())
     } catch (_: Exception) {
         target.copyTo(at, overwrite = true)
+    }
+}
+
+/** The host-side check of [PackVerifier], as a task. Reads the pack; loads and runs nothing from it. */
+@DisableCachingByDefault(because = "A check with no output")
+abstract class VerifyCartridgeTask : DefaultTask() {
+    /** A path, not a tracked directory: the task has no outputs and runs every time it is asked for. */
+    @get:Input abstract val packDir: Property<String>
+
+    /** keyid → public key PEM file. */
+    @get:Input abstract val trustedKeys: MapProperty<String, String>
+
+    @TaskAction
+    fun verify() = materializing {
+        val keys = trustedKeys.get()
+        if (keys.isEmpty()) {
+            throw GradleException(
+                "verifyCartridge needs the keys to trust: -PtrustedKeys=<keyid>=<public key PEM> " +
+                    "(or blueprint { trustedKey(...) }). Write the public key with: openssl pkey -in key.pem -pubout -out key.pub",
+            )
+        }
+        val report = PackVerifier.verify(
+            File(packDir.get()),
+            keys.mapValues { (keyId, path) ->
+                val file = File(path)
+                if (!file.isFile) throw GradleException("Trusted key '$keyId': no such file ${file.path}")
+                PackVerifier.parsePublicKey(file.readText())
+            },
+        )
+        logger.lifecycle(
+            "cartridge ${report.id}@${report.version}: verified, ${report.artifacts} artifacts, signed by ${report.verifiedKeyIds.joinToString()}",
+        )
     }
 }
 

@@ -23,6 +23,13 @@ It breaks the house rules in `docs/modules/ROOT/pages/how-to/add-model.adoc` on 
 
 Needs cargo 1.96.1 (the build fails on any other version), Python 3 with numpy for the tools.
 
+Everything below in one command, with a throwaway key, for this blueprint and its twin:
+`python3 tools/end_to_end.py`. CI runs it on every change (job `packs`). The how-to
+"Build, verify and call a pack end to end" in `docs/` walks through it, and `tools/host_example.c`
+is a host in C.
+
+By hand:
+
 ```
 python3 tools/make_sample_corpus.py          # build/sample/corpus.f32, 5000 x 256, synthetic
 ./gradlew :blueprints:retrieval-turbovec-rust:materializeCartridge \
@@ -36,6 +43,24 @@ relative to the profile file.
 
 Steps: `blueprintFetch` (source archive, SHA-256 verified) → `blueprintResolveDescriptor` → `unpackSource`
 → `buildRuntime` (cargo, with the resolved descriptor embedded) → `buildIndex` → pack → sign.
+
+## Checks on the pack
+
+The `verification` entries of `blueprint.json`, as tasks (each takes the `-Pprofile` the pack was built with):
+
+- `verifyCartridge -PtrustedKeys=<keyid>=<key.pub>`: the host's check before loading. Schemas, the size and digest
+  of every artifact, no unlisted file, a signature by a trusted key.
+- `abiConformance`: the pack through the Runtime ABI. The library exports the 16 `ctg_*` functions and nothing
+  else, embeds the pack's descriptor, and returns the specified status codes. For a pack of any corpus.
+- `goldenCheck`: `abiConformance` plus the golden query set, for a pack built from the sample corpus.
+- `checkCartridge`: `verifyCartridge` and `goldenCheck`.
+
+The golden answers are those of the engine's classic scan, which `goldenCheck` selects with
+`TURBOVEC_NO_VECTOR_MAJOR=1`. On a CPU with AVX-512 VNNI and VBMI the engine by default uses an integer kernel whose
+scores differ (in CI: up to 2.0 at values around 250, and 604 of 640 golden ids returned); the check prints that
+difference and does not fail on it. See the how-to.
+
+The checker and the golden set are shared with the twin: `../retrieval-turbovec-skainet/tools/golden.py`.
 
 ## Measuring takes two passes
 

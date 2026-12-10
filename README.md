@@ -111,7 +111,11 @@ blueprint {
 ./gradlew blueprintFetch       -Pprofile=profiles/mine.json   # license gate, then download + verify every digest
 ./gradlew blueprintResolveDescriptor -Pprofile=profiles/mine.json   # the descriptor the pack will get, for a native runtime to embed
 ./gradlew materializeCartridge -Pprofile=profiles/mine.json   # descriptor, effective license, pack_dir, manifest, signature
+./gradlew verifyCartridge -PpackDir=<pack> -PtrustedKeys=<keyid>=<key.pub>   # the host's check before loading: digests, no unlisted file, signature
 ```
+
+`verifyCartridge` without `-PpackDir` checks the pack this build materializes. `blueprint.packDir` gives a build
+script that pack's directory, for a step that runs against it.
 
 What it does today, each covered by tests:
 
@@ -134,7 +138,11 @@ What it does today, each covered by tests:
 - writes the `pack_dir` (`descriptor.json`, `manifest.json`, `artifacts/<role>/…`) with `provenance.blueprint` and
   `provenance.materialization`;
 - signs with Ed25519 exactly as the spec's `sign_manifest.py` does — a manifest produced here verifies with the
-  spec's `verify_manifest.py`.
+  spec's `verify_manifest.py`;
+- verifies a finished pack the way the spec asks of a host (`PackVerifier`, task `verifyCartridge`): both documents
+  against their schemas, `descriptor_digest`, the size and digest of every artifact, no file the manifest does not
+  list, and a signature by a key the caller trusts. It reads files only and reports every problem it finds. It does
+  not run a blueprint's `verification` entries; those are tasks of each blueprint module.
 
 The steps in between — convert, quantize, export, compile, build-runtime, measure — are model- and
 backend-specific. They are ordinary Gradle tasks in each blueprint module; the plugin sees their results as

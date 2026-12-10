@@ -109,3 +109,39 @@ blueprint.toolUsed(
     "cargo",
     providers.exec { commandLine("cargo", "--version") }.standardOutput.asText.map { out -> out.trim().split(" ").getOrNull(1) ?: out.trim() },
 )
+
+// ------------------------------------------------------------------------------------------------------------
+// Checks on the finished pack (`verification` in blueprint.json). The checker drives the pack through the Runtime
+// ABI only and is shared with the twin blueprint; it needs python3 with numpy, and nm.
+// ------------------------------------------------------------------------------------------------------------
+
+val goldenTool = rootDir.resolve("blueprints/retrieval-turbovec-skainet/tools/golden.py")
+val goldenSet = rootDir.resolve("blueprints/retrieval-turbovec-skainet/samples/golden-queries.json")
+
+fun packCheck(name: String, what: String, mode: String, vararg more: File) = tasks.register<Exec>(name) {
+    group = "verification"
+    description = what
+    val pack = blueprint.packDir
+    dependsOn(pack)
+    inputs.files(goldenTool, *more)
+    doFirst { commandLine(listOf("python3", goldenTool.path, mode, pack.get().asFile.path) + more.map { it.path }) }
+}
+
+val abiConformance = packCheck(
+    "abiConformance",
+    "The pack through the Runtime ABI: exported symbols, embedded descriptor, lifecycle and status codes. Any corpus.",
+    "conform",
+)
+val goldenCheck = packCheck(
+    "goldenCheck",
+    "abiConformance plus the golden query set. Only for a pack built from the sample corpus.",
+    "check", goldenSet,
+)
+
+tasks.register("checkCartridge") {
+    group = "verification"
+    description = "Materializes the pack, verifies it as a host would (verifyCartridge) and runs the golden check."
+    dependsOn("verifyCartridge", goldenCheck)
+}
+goldenCheck.configure { mustRunAfter("verifyCartridge") }
+abiConformance.configure { mustRunAfter("verifyCartridge") }

@@ -37,6 +37,10 @@ What the authors measured is in `reference_measurements` of `blueprint.json`.
 
 ## The golden query set
 
+`./gradlew :blueprints:retrieval-turbovec-skainet:checkCartridge -Pprofile=<profile> -PtrustedKeys=<keyid>=<key.pub>`
+verifies the pack and runs the check below; `abiConformance` runs the ABI part alone, for a pack of another corpus.
+`../retrieval-turbovec-rust/tools/end_to_end.py` builds, measures and checks both packs in one go.
+
 ```sh
 python3 tools/golden.py check <pack_dir> samples/golden-queries.json
 ```

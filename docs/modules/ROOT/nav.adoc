@@ -2,3 +2,4 @@
 ** xref:explanation/blueprint-to-cartridge.adoc[From blueprint to cartridge]
 * How-to
 ** xref:how-to/add-model.adoc[Add a new model as a blueprint]
+** xref:how-to/build-and-check-a-pack.adoc[Build, verify and call a pack end to end]
