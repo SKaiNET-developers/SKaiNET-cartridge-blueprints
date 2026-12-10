@@ -1,0 +1,178 @@
+= What a pack holds and how a host uses it
+:description: The parts of a cartridge pack, the data that moves between a pack and its host, the order of calls from verification to close, and what the specification leaves open about lifecycle and several instances.
+
+A cartridge pack is a directory. A host is any program that loads one. This page shows what is in
+the directory, what the host brings, which data moves between them, and in which order. The last
+two sections say what happens with several instances and which lifecycle questions the
+specification does not answer yet.
+
+== The parts and the data between them
+
+image::cartridge-pack-anatomy.svg[A host process with trusted keys, verifier, host library and application on the left; a pack with manifest, descriptor, runtime library and model artifacts on the right; arrows for verification, input bytes and output bytes]
+
+The pack has four kinds of files.
+
+`manifest.json`:: The list of every file in the pack with its role, SHA-256 digest and size, the
+provenance (which inputs, which recipe, which tool versions) and one or more Ed25519 signatures
+over all of that.
+`descriptor.json`:: What the cartridge does and on what: the task, the input and output encoding
+(`io`), free `attributes`, the target hardware, the requirements, and performance and quality
+numbers measured on the finished pack.
+The runtime library (role `runtime`):: A shared library that exports the 16 `ctg_*` functions of
+the Runtime ABI and nothing else. It may be written in any language. It embeds the same
+descriptor.
+Everything else (roles `model`, `tokenizer`, `other`, ...):: Weights, compiled graphs, an index.
+Only the runtime opens these.
+
+The host brings three things: its *trusted keys*, a *verifier* that reads files and runs nothing
+(`cartridge-pack`), and a *host library* that loads the runtime and calls it
+(`cartridge-host-jvm` for the JVM; `tools/host_example.c` shows the same in C).
+
+The data that crosses the boundary is bytes, in both directions:
+
+[cols="2,3,3",options="header"]
+|===
+| Direction | Type at the ABI | What the bytes are
+
+| host to pack
+| `ctg_buffer`: pointer and length. The host owns the memory and lends it for the call.
+| What `io.input` of the descriptor says. For a retrieval pack: `float32`, little-endian, `n` rows
+of `attributes.embedding_dimensions` values.
+
+| pack to host
+| `ctg_result`: the cartridge owns it until the host calls `ctg_result_release`. Its payload is a
+`ctg_buffer` view.
+| What `io.output` says. For a retrieval pack: `n x attributes.top_k` records of 12 bytes, a
+`uint64` id and a `float32` score.
+
+| pack to host
+| `ctg_status`: an integer returned by every call. `ctg_last_error(handle)` gives a text for a person.
+| `CTG_OK` or one of nine failures.
+|===
+
+The ABI moves bytes and does not know what they mean. The descriptor says what they mean. This is
+why one host library serves every task, and why the application above it must read the descriptor.
+
+.The same diagram as Mermaid source
+[%collapsible]
+====
+[source,mermaid]
+----
+include::example$diagrams/pack-anatomy.mmd[]
+----
+====
+
+== The order of calls
+
+image::cartridge-load-and-use.svg[Eleven steps in three bands: build, deliver and verify before load; load the library, check it, preflight and open; session begin, calls, session end and close]
+
+The order has one rule that matters more than the others: *verify before you load*. Loading a
+shared library already runs its code, so a pack is checked while it is still only files.
+`Cartridge.open` of `cartridge-host-jvm` does steps 3 to 7 in this order and stops at the first
+that fails.
+
+[cols="1,3,4",options="header"]
+|===
+| Step | What happens | If it fails
+
+| 3 Verify
+| Manifest and descriptor fit their schemas; every listed file has its size and digest; the pack
+holds no file the manifest does not list; one signature by a trusted key verifies.
+| `PackException`. Nothing of the pack was loaded.
+
+| 4 Load
+| The artifact of role `runtime` is loaded by its path inside the pack.
+| `CTG_E_LOAD`: wrong platform, or a library it depends on is missing.
+
+| 5 Check
+| `ctg_abi_version` must have the host's major version. `ctg_descriptor_json` must be the pack's
+descriptor.
+| `CTG_E_ABI_MISMATCH`, or `PackException` for another descriptor.
+
+| 6 `ctg_preflight`
+| The runtime checks what only this machine can answer: driver, accelerator, memory. No model is
+loaded.
+| `CTG_E_PREFLIGHT` with the reason.
+
+| 7 `ctg_open`
+| The heavy step: models, tokenizer, index.
+| `CTG_E_LOAD` and others.
+
+| 8 to 10
+| One session per inference or per stream. Calls on a session run one at a time.
+| The status of the call; the session stays usable unless it was cancelled.
+
+| 11 `ctg_close`
+| After the last session ended.
+|
+|===
+
+.The same flow as a Mermaid sequence diagram
+[%collapsible]
+====
+[source,mermaid]
+----
+include::example$diagrams/load-and-use.mmd[]
+----
+====
+
+== Several instances
+
+What the two turbovec runtimes do, measured through the ABI in one process
+(Rust and Kotlin/Native, 5000 vectors, x86_64 Linux):
+
+[cols="3,2",options="header"]
+|===
+| Case | Result, both runtimes
+
+| `ctg_open` twice on the same pack | two independent handles
+| two sessions on one cartridge, a third on the other | same answers
+| a second `ctg_infer` on the same session | allowed
+| 8 sessions on 8 threads, 300 calls each | all answers correct
+| `ctg_session_end` while a result is not released | `CTG_OK`; the result is released afterwards
+| `ctg_close` while sessions are open | `CTG_E_STATE`
+| both runtime libraries loaded in one process | works
+|===
+
+So a host may open one pack several times and run sessions in parallel *with these two runtimes*.
+The specification does not promise that for every cartridge:
+
+* Sessions are independent, and "whether they may run concurrently is a cartridge property"
+  (ABI, design rules). The descriptor schema has no field for that property, so a host cannot read it.
+* Nothing says whether `ctg_open` may be called twice for one pack, or for two packs that carry
+  the same runtime library.
+
+`cartridge-host-jvm` therefore takes the careful path where the answer is cheap: calls on one
+session are serialized, `close` on a cartridge ends its sessions first, and the runtime library is
+never unloaded.
+
+== Does the lifecycle need to be formal?
+
+The ABI has no load or unload hook such as `ctg_init` or `ctg_shutdown`, and it does not need one
+for loading: `ctg_open` and `ctg_close` are the explicit pair, and they take a handle, so nothing
+has to be process-global. What is missing is a written state table. Today the states exist only
+as scattered sentences ("after flush, push is `CTG_E_STATE`"). These are the handle states the
+header implies:
+
+[source,mermaid]
+----
+include::example$diagrams/handle-states.mmd[]
+----
+
+The specification does not say, and a host has to guess:
+
+. *Unloading.* May a host unload the runtime library after `ctg_close`? A Kotlin/Native runtime
+  runs threads of its own, and unloading it can crash the process.
+. *Close with open sessions.* The turbovec runtimes return `CTG_E_STATE`. Another runtime might
+  end the sessions, or crash.
+. *How long a result lives.* The header says until `ctg_result_release`; the ABI page says until
+  the next call on the session or its end.
+. *Calls per session.* "One inference stream = one session" does not say whether a batch session
+  may take a second `ctg_infer`.
+. *Concurrent sessions and several opens*, as above.
+. *How often to preflight.* "Before the first open on a device": once per installation, or once
+  per process?
+. *After `ctg_cancel` with no call running.* Is the session cancelled, or is the request dropped?
+
+These are collected, with a proposal for each, in the specification's issue tracker:
+https://github.com/SKaiNET-developers/SKaiNET-cartridge/issues/38[SKaiNET-cartridge issue 38].

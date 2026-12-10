@@ -1,6 +1,5 @@
 package sk.ainet.cartridge.blueprint
 
-import sk.ainet.cartridge.blueprint.core.Digests
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.cartridge.blueprint.model.Redistribution
@@ -12,6 +11,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import sk.ainet.cartridge.pack.Digests
 
 /**
  * Real `hf://` downloads through SKaiNET's data-source module. Opt-in — `BLUEPRINT_NETWORK_TESTS=1` — so the

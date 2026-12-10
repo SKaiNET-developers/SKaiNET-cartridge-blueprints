@@ -31,6 +31,7 @@ def main():
     ap.add_argument("pack_dir", type=Path)
     ap.add_argument("corpus", type=Path)
     ap.add_argument("--label", default="x86_64 Linux workstation")
+    ap.add_argument("--dataset", help="what the corpus is, for quality.dataset (default: the sample corpus)")
     a = ap.parse_args()
 
     manifest = json.loads((a.pack_dir / "manifest.json").read_text())
@@ -39,7 +40,7 @@ def main():
         assert digest == art["digest"], f"{art['path']}: digest differs from the manifest"
     runtime = next(x["path"] for x in manifest["artifacts"] if x["role"] == "runtime")
     desc = json.loads((a.pack_dir / "descriptor.json").read_text())
-    dim, k = desc["io"]["input"]["shape"][1], desc["attributes"]["top_k"]
+    dim, k = desc["attributes"]["embedding_dimensions"], desc["attributes"]["top_k"]
 
     lib = C.CDLL(str(a.pack_dir / runtime))
     lib.ctg_descriptor_json.restype = C.c_char_p
@@ -107,7 +108,8 @@ def main():
         "quality": {
             "metric": f"recall_at_{k}",
             "value": round(recall, 4),
-            "dataset": f"synthetic Gaussian, {len(corpus)} x {dim}, 200 queries (tools/make_sample_corpus.py)",
+            "dataset": (f"{a.dataset}, {len(corpus)} x {dim}, 200 synthetic Gaussian queries" if a.dataset else
+                        f"synthetic Gaussian, {len(corpus)} x {dim}, 200 queries (tools/make_sample_corpus.py)"),
             "dataset_digest": "sha256:" + hashlib.sha256(a.corpus.read_bytes()).hexdigest(),
             "harness": "tools/measure.py: ids from ctg_infer vs exact cosine search",
             "measured_on": where,

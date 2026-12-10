@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph HOST["Host process"]
+    KEYS["Trusted keys<br/>key id to Ed25519 public key"]
+    VERIFIER["Verifier: cartridge-pack<br/>reads files only"]
+    HOSTLIB["Host library: cartridge-host-jvm, or C<br/>loads the runtime, calls the 16 functions"]
+    APP["Application<br/>knows the task, not the runtime"]
+  end
+  subgraph PACK["pack_dir: signed, read-only"]
+    MANIFEST["manifest.json<br/>per artifact: role, path, SHA-256, size<br/>provenance, Ed25519 signatures"]
+    DESCRIPTOR["descriptor.json<br/>io: mode, dtype, shape<br/>attributes, target, requirements, measured numbers"]
+    RUNTIME["artifacts/runtime/lib….so<br/>exports ctg_* only, embeds the descriptor"]
+    MODEL["artifacts/model, other, …<br/>weights, tokenizer, compiled graph, index"]
+  end
+  KEYS -- "public keys" --> VERIFIER
+  VERIFIER -- "digest of every file, one trusted signature" --> MANIFEST
+  VERIFIER -- "schema, descriptor_digest" --> DESCRIPTOR
+  VERIFIER -- "verified pack, or refusal" --> HOSTLIB
+  DESCRIPTOR -. "what the bytes mean" .-> HOSTLIB
+  HOSTLIB -- "ctg_buffer: input bytes" --> RUNTIME
+  RUNTIME -- "ctg_result: output bytes" --> HOSTLIB
+  RUNTIME -- "reads at ctg_open(pack_dir)" --> MODEL
+  APP <-- "ByteArray in, ByteArray out" --> HOSTLIB

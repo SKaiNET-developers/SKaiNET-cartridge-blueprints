@@ -16,17 +16,17 @@
         "dtype": "float32",
         "shape": [
           null,
-          256
+          null
         ]
       },
       "output": {
         "dtype": "topk-record-le",
         "shape": [
           null,
-          10
+          null
         ],
         "output_schema": {
-          "description": "nq x top_k records, 12 bytes each, little-endian. Unfilled slots: id = 2^64-1, score = -inf.",
+          "description": "Input: nq x attributes.embedding_dimensions float32 values. Output: nq x attributes.top_k records, 12 bytes each, little-endian. Unfilled slots: id = 2^64-1, score = -inf. Both numbers are fixed for a pack and stated in attributes, where a profile may set them; the shapes leave those axes open.",
           "record": [
             {
               "name": "id",
@@ -49,7 +49,7 @@
         "runtime": "turbovec",
         "version": "1.1.2",
         "language": "rust",
-        "note": "modality is `sensor` only because the enum has no value for a vector input; top_k and the dimension are fixed per pack because the ABI has no per-call options."
+        "note": "modality is `sensor` only because the enum has no value for a vector input; top_k and the dimension are fixed per pack because the ABI has no per-call options; a profile sets them in attributes (it may not change io)."
       }
     }
   },

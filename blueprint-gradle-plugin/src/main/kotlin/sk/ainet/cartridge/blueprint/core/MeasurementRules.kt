@@ -15,7 +15,7 @@ import sk.ainet.cartridge.blueprint.model.MaterializationException
  */
 class KpiProfile(val taskProfile: String, val task: String, val baselineCondition: String, val projection: Map<String, String>) {
     companion object {
-        /** Task profiles whose `kpis.json` is bundled, at the spec revision recorded in `schema/SOURCE.txt`. */
+        /** Task profiles whose `kpis.json` is bundled, at the spec revision recorded in cartridge-pack's `schema/SOURCE.txt`. */
         private val BUNDLED = listOf("asr/v1")
 
         private val profiles: Map<String, KpiProfile> by lazy {

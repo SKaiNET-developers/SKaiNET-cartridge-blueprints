@@ -18,8 +18,11 @@ group = "sk.ainet.cartridge"
 version = providers.gradleProperty("VERSION_NAME").get()
 
 dependencies {
+    // Schemas, canonical JSON, digests and the pack verifier, shared with the host library. `api`: blueprint build
+    // scripts use CanonicalJson.
+    api("sk.ainet.cartridge:cartridge-pack:$version")
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.optimumcode.json.schema.validator)
+    implementation(libs.optimumcode.json.schema.validator)   // input schemas a blueprint brings (Inputs.kt)
     // Dog food: sources are fetched with SKaiNET's own data-source module (hf://, https, file, sha256, cache).
     implementation(libs.skainet.data.source)
     implementation(libs.kotlinx.coroutines.core)

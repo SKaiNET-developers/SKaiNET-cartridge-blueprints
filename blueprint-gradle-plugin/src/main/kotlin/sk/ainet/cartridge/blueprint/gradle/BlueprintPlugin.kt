@@ -29,10 +29,8 @@ import sk.ainet.cartridge.blueprint.core.DescriptorResolver
 import sk.ainet.cartridge.blueprint.core.Documents
 import sk.ainet.cartridge.blueprint.core.LicenseGate
 import sk.ainet.cartridge.blueprint.core.Loaded
-import sk.ainet.cartridge.blueprint.core.CanonicalJson
 import sk.ainet.cartridge.blueprint.core.Materializer
 import sk.ainet.cartridge.blueprint.core.PackDescriptor
-import sk.ainet.cartridge.blueprint.core.PackVerifier
 import sk.ainet.cartridge.blueprint.core.TemplateCheck
 import sk.ainet.cartridge.blueprint.core.Selection
 import sk.ainet.cartridge.blueprint.core.SourceFetcher
@@ -40,6 +38,8 @@ import sk.ainet.cartridge.blueprint.model.Blueprint
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.data.source.JvmDataSourceResolver
 import java.io.File
+import sk.ainet.cartridge.pack.CanonicalJson
+import sk.ainet.cartridge.pack.PackVerifier
 
 /**
  * ```
@@ -330,6 +330,8 @@ internal fun <T> materializing(block: () -> T): T = try {
     block()
 } catch (e: MaterializationException) {
     throw GradleException(e.message ?: "Materialization failed", e)
+} catch (e: sk.ainet.cartridge.pack.PackException) {
+    throw GradleException(e.message ?: "The pack does not verify", e)
 }
 
 internal fun RegularFileProperty.requireProfile(): File =

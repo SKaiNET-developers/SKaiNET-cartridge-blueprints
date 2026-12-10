@@ -6,6 +6,8 @@ name: release
 #   sk.ainet.cartridge:detection-yolov8-iree   — the blueprint's consumer library
 #   sk.ainet.cartridge:blueprint-gradle-plugin — the materializer, with its plugin marker
 #     sk.ainet.cartridge.blueprint:sk.ainet.cartridge.blueprint.gradle.plugin
+#   sk.ainet.cartridge:cartridge-pack          — reads and verifies a pack; the plugin depends on it
+#   sk.ainet.cartridge:cartridge-host-jvm      — loads a verified pack on the JVM through the Runtime ABI
 #
 # Code only, at VERSION_NAME from gradle.properties. Packs (weights, compiled models) are never
 # published — they are materialized locally from the blueprint ("redistribution: restricted").
@@ -36,11 +38,12 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Set up JDK 21
+      # JDK 25 as in build.yml: cartridge-host-jvm needs java.lang.foreign to compile. Bytecode levels are set per module.
+      - name: Set up JDK 25
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: 'temurin'
-          java-version: 21
+          java-version: 25
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Validate signing configuration
@@ -54,7 +57,7 @@ jobs:
       - name: Validate release version
         run: |
           set -euo pipefail
-          for file in gradle.properties blueprint-gradle-plugin/gradle.properties; do
+          for file in gradle.properties blueprint-gradle-plugin/gradle.properties cartridge-host/gradle.properties; do
             VERSION="$(grep -E '^VERSION_NAME=' "$file" | cut -d= -f2 | tr -d '[:space:]')"
             if [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
               echo "Tag $GITHUB_REF_NAME does not match VERSION_NAME=$VERSION in $file." >&2
@@ -62,8 +65,20 @@ jobs:
             fi
           done
 
+      # The host libraries are an included build, published by their own Gradle run, and before the plugin, which
+      # depends on cartridge-pack at this version. `check` needs a C compiler (the runner has one).
+      - name: Publish the host libraries to MavenCentral
+        run: >
+          ./gradlew -p cartridge-host check :cartridge-pack:publish :cartridge-host-jvm:publish
+          --no-configuration-cache --stacktrace
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_PRIVATE_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+
       # The plugin is an included build with its own copy of the publish plugin, so it is published
-      # by its own Gradle run, and first: if it fails, nothing of this version is on Maven Central yet.
+      # by its own Gradle run, and before the blueprints: if it fails, no blueprint of this version is on Maven Central yet.
       - name: Publish the materializer plugin to MavenCentral
         run: >
           ./gradlew -p blueprint-gradle-plugin check publish
@@ -91,11 +106,12 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Set up JDK 21
+      # JDK 25 as in build.yml: cartridge-host-jvm needs java.lang.foreign to compile. Bytecode levels are set per module.
+      - name: Set up JDK 25
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: 'temurin'
-          java-version: 21
+          java-version: 25
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Validate signing configuration
@@ -113,6 +129,12 @@ jobs:
           --no-configuration-cache --stacktrace
           -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false
 
+      - name: Dry run — publish the host libraries to Maven Local (no upload)
+        run: >
+          ./gradlew -p cartridge-host check :cartridge-pack:publishToMavenLocal :cartridge-host-jvm:publishToMavenLocal
+          --no-configuration-cache --stacktrace
+          -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false
+
       - name: Dry run — publish the materializer plugin to Maven Local (no upload)
         run: >
           ./gradlew -p blueprint-gradle-plugin check publishToMavenLocal
@@ -124,6 +146,11 @@ jobs:
       - name: Dry run — resolve the MavenCentral task graph (no upload)
         run: >
           ./gradlew :profiles:yolo-v1:publish :blueprints:detection-yolov8-iree:publish
+          --dry-run --no-configuration-cache --stacktrace
+
+      - name: Dry run — resolve the host libraries' MavenCentral task graph (no upload)
+        run: >
+          ./gradlew -p cartridge-host :cartridge-pack:publish :cartridge-host-jvm:publish
           --dry-run --no-configuration-cache --stacktrace
 
       - name: Dry run — resolve the plugin's MavenCentral task graph (no upload)

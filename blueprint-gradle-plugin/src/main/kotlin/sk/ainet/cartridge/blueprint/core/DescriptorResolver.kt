@@ -10,6 +10,7 @@ import sk.ainet.cartridge.blueprint.model.FlavorMeasurements
 import sk.ainet.cartridge.blueprint.model.MaterializationException
 import sk.ainet.cartridge.blueprint.model.Measurements
 import sk.ainet.cartridge.blueprint.model.Profile
+import sk.ainet.cartridge.pack.SpecSchema
 
 /**
  * Step 7: template + what only a materialization knows = a schema-valid capability descriptor.

@@ -86,9 +86,13 @@ A public key file is what `openssl pkey -in key.pem -pubout -out key.pub` writes
 
 A host needs the spec's `cartridge_abi.h` and what the descriptor says about the bytes:
 
-* input (`io.input`): `float32`, shape `[n, 256]`, little-endian, row after row;
-* output (`io.output`): `n x top_k` records of 12 bytes, a `uint64` id and a `float32` score,
-  little-endian. An unfilled slot has id 2^64^-1.
+* input (`io.input`): `float32`, `n` rows of `attributes.embedding_dimensions` values (256 unless the
+  profile sets another), little-endian, row after row;
+* output (`io.output`): `n x attributes.top_k` records of 12 bytes, a `uint64` id and a `float32`
+  score, little-endian. An unfilled slot has id 2^64^-1.
+
+The two numbers are fixed when the pack is built. They are in `attributes` because a profile may set
+`attributes` and may not change `io`; the `io` shapes leave both axes open.
 
 `blueprints/retrieval-turbovec-rust/tools/host_example.c` is a complete host in 60 lines:
 
@@ -120,12 +124,27 @@ shows the same calls with `ctypes`.
 
 == Use your own vectors
 
-Write your embeddings as little-endian `float32`, row after row, 256 values per row. Copy
-`profiles/example.cpu-x86-64.json`, set `inputs.corpus.path`, `digest` and `license`, your
-cartridge version and your signing identity, and follow the steps of the table above with your
-profile. Use `abiConformance` in place of `goldenCheck`. Row `i` of the corpus gets id `i`.
+Write your embeddings as little-endian `float32`, row after row. One command then builds, measures,
+signs and checks a pack from them:
 
-The dimension, `top_k` and the bit width are fixed in the recipe's `descriptor_template`.
+[source,bash]
+----
+python3 blueprints/retrieval-turbovec-rust/tools/end_to_end.py rust \
+    --corpus /path/to/vectors.f32 --corpus-license CC-BY-4.0 --dim 256 --top-k 20
+----
+
+Row `i` of the corpus gets id `i`. `--corpus-license` is the licence your vectors are under; it
+becomes part of the pack's effective licence. With `--corpus` the script runs `verifyCartridge` and
+`abiConformance` in place of `goldenCheck`, because the golden set belongs to the sample corpus.
+Without the script: copy `profiles/example.cpu-x86-64.json`, set `inputs.corpus.path`, `digest`
+and `license`, your cartridge version and your signing identity, and follow the steps of the table
+above with your profile.
+
+`--dim` and `--top-k` set `attributes.embedding_dimensions` and `attributes.top_k` through the
+profile's `descriptor_overrides`. Both are fixed for a pack, because the ABI has no options per
+call. The bit width is fixed in the recipe's `descriptor_template`.
+
+To call the pack from a JVM program, see xref:how-to/load-a-pack-from-the-jvm.adoc[Load a pack from the JVM].
 
 == The Rust pack answers differently on some CPUs
 

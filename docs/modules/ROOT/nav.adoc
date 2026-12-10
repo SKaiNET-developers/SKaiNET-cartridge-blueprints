@@ -1,5 +1,7 @@
 * Explanation
 ** xref:explanation/blueprint-to-cartridge.adoc[From blueprint to cartridge]
+** xref:explanation/pack-anatomy-and-lifecycle.adoc[What a pack holds and how a host uses it]
 * How-to
 ** xref:how-to/add-model.adoc[Add a new model as a blueprint]
 ** xref:how-to/build-and-check-a-pack.adoc[Build, verify and call a pack end to end]
+** xref:how-to/load-a-pack-from-the-jvm.adoc[Load a pack from the JVM]

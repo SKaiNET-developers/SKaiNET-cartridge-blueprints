@@ -3,7 +3,7 @@
  *   cc -I<dir with cartridge_abi.h> tools/host_example.c -ldl -o host_example
  *   ./host_example <pack_dir> <runtime library inside the pack>
  *
- * The host knows the Runtime ABI and what the descriptor says about the bytes (io.input: float32 [n, dim];
+ * The host knows the Runtime ABI and what the descriptor says about the bytes (io.input: float32 [n, attributes.embedding_dimensions];
  * io.output: 12-byte records, uint64 id + float32 score, little-endian). It knows nothing about the runtime's
  * language. Verify the pack first (./gradlew verifyCartridge): dlopen already runs the library's code.
  */
@@ -15,7 +15,7 @@
 #include "cartridge_abi.h"
 
 #define SYM(name) __typeof__(&name) name##_ = (__typeof__(&name))dlsym(lib, #name)
-#define DIM 256   /* descriptor: io.input.shape[1] */
+#define DIM 256   /* descriptor: attributes.embedding_dimensions */
 #define TOP_K 10  /* descriptor: attributes.top_k  */
 
 int main(int argc, char** argv) {

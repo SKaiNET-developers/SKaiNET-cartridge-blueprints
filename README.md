@@ -45,6 +45,7 @@ Normative text: [Blueprints](https://skainet-developers.github.io/SKaiNET-cartri
 | Path | Content | Status |
 |---|---|---|
 | [`blueprint-gradle-plugin/`](blueprint-gradle-plugin/) | Gradle plugin `sk.ainet.cartridge.blueprint` — the materializer | core working, see below |
+| [`cartridge-host/`](cartridge-host/) | The host side, two libraries: `cartridge-pack` reads and verifies a pack (the plugin's `verifyCartridge` uses it); `cartridge-host-jvm` loads a verified pack on the JVM and calls its runtime through the Runtime ABI (Java 22+, `java.lang.foreign`). [How-to](docs/modules/ROOT/pages/how-to/load-a-pack-from-the-jvm.adoc), [what a pack holds and how a host uses it](docs/modules/ROOT/pages/explanation/pack-anatomy-and-lifecycle.adoc) | loads both turbovec packs in CI, same answers as the C host; x86_64 Linux only; streaming calls tested against a C test cartridge, no real streaming pack yet |
 | [`blueprints/nlu-functiongemma-270m-iree/`](blueprints/nlu-functiongemma-270m-iree/) | Function-calling NLU, FunctionGemma 270M — Kotlin Multiplatform API (runtime binding: Android), recipe, step-by-step guide (weights: Gemma Terms of Use, acceptance required) | recipe verified step by step; end-to-end materialization needs your license acceptance |
 | [`blueprints/asr-moonshine-v2-streaming-iree/`](blueprints/asr-moonshine-v2-streaming-iree/) | Streaming speech-to-text, Moonshine v2 tiny en + de — Kotlin Multiplatform API (runtime binding: Android), recipe, step-by-step guide (weights: MIT) | German flavor materialized end to end, signed, verified on a device against the previous build |
 | [`blueprints/nlu-qwen-iree/`](blueprints/nlu-qwen-iree/) | Function-calling NLU, Qwen instruct models, one flavor per checkpoint (today: Qwen3-0.6B) — Kotlin Multiplatform API (runtime binding: Android), recipe, step-by-step guide (weights: Apache-2.0) | recipe runs on the host; compiled graphs match llama.cpp token for token on host IREE; not yet run on a device |
@@ -160,7 +161,9 @@ The signing key is read from the environment variable the profile's `signing.key
 ## Build
 
 ```
-./gradlew build        # builds the plugin, runs unit tests and TestKit functional tests
+./gradlew build                        # builds the plugin and the blueprint modules, and runs their tests
+./gradlew -p blueprint-gradle-plugin check   # the plugin's unit tests and TestKit functional tests
+./gradlew -p cartridge-host check      # the host libraries; needs a C compiler and JDK 22 or newer for the test cartridge
 ```
 
 JDK 21 or newer. `BLUEPRINT_NETWORK_TESTS=1 ./gradlew build` additionally runs real `hf://` downloads of two small,

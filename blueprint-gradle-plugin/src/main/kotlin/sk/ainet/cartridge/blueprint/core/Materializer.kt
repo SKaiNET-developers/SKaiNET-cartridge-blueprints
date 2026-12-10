@@ -11,6 +11,9 @@ import sk.ainet.cartridge.blueprint.model.Profile
 import java.io.File
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import sk.ainet.cartridge.pack.SpecSchema
+import sk.ainet.cartridge.pack.Digests
+import sk.ainet.cartridge.pack.CanonicalJson
 
 /**
  * Steps 4 and 7–10 of materialization (blueprints.adoc): validate inputs, resolve the descriptor, compute

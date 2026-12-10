@@ -8,6 +8,25 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- New: `cartridge-host`, an included build with two libraries for the host side of a cartridge.
+  `sk.ainet.cartridge:cartridge-pack` reads and verifies a pack (`PackVerifier`, `CanonicalJson`, `Digests`, the
+  four spec schemas); it is the code `verifyCartridge` ran, moved out of the plugin, which now depends on it.
+  `sk.ainet.cartridge:cartridge-host-jvm` loads a verified pack on the JVM and calls its runtime through the Runtime
+  ABI with `java.lang.foreign` (Java 22 or newer, no JNI): `Cartridge.open(packDir, trustedKeys)` verifies, loads
+  the runtime artifact, refuses another ABI major version or another embedded descriptor, runs `ctg_preflight` and
+  `ctg_open`; `Session` has `infer`, `push`, `pull`, `flush` and `cancel`. Its tests call a cartridge written in C
+  for them (all 16 functions). CI job `packs` runs `cartridge-host/retrieval-host-sample` on both turbovec packs
+  and requires the answer of the C host. The release workflow publishes both libraries before the plugin, and
+  now runs on JDK 25. Breaking for build scripts: `CanonicalJson`, `Digests`, `SpecSchema` and `PackVerifier` moved
+  from `sk.ainet.cartridge.blueprint.core` to `sk.ainet.cartridge.pack`; `PackVerifier` throws `PackException`.
+  New how-to "Load a pack from the JVM" and explanation "What a pack holds and how a host uses it" (two diagrams,
+  the order of calls, several instances, and the lifecycle questions the spec leaves open).
+- `retrieval-turbovec-rust` and `retrieval-turbovec-skainet`: the `io` shapes of the descriptor leave the vector
+  size and the neighbours per query open; `attributes.embedding_dimensions` and `attributes.top_k` state them.
+  A profile may set `attributes` and may not change `io`, so this is what lets a materialization choose them.
+  `tools/end_to_end.py --corpus <vectors.f32> --corpus-license <SPDX> [--dim N] [--top-k N]` builds, measures, signs
+  and checks a pack from your own vectors. Both `blueprint.json` digests change.
+
 - Plugin: new task `verifyCartridge` and `PackVerifier`, the check the spec asks of a host before it loads a pack:
   manifest and descriptor against their schemas, `descriptor_digest`, the size and digest of every artifact, no file
   the manifest does not list, and a signature by a trusted key (`-PtrustedKeys=<keyid>=<public key PEM>`, or

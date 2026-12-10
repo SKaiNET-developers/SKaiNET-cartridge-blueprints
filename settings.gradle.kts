@@ -25,6 +25,10 @@ dependencyResolutionManagement {
 
 rootProject.name = "SKaiNET-cartridge-blueprints"
 
+// The host side: cartridge-pack (verify a pack) and cartridge-host-jvm (load and call one). Its own build, because the
+// materializer plugin above depends on cartridge-pack.
+includeBuild("cartridge-host")
+
 include(":blueprints:nlu-functiongemma-270m-iree")
 include(":blueprints:asr-moonshine-v2-streaming-iree")
 include(":blueprints:generator-smollm2-skainet")
