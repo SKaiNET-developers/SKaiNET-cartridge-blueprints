@@ -54,7 +54,7 @@
     {
       "name": "mdbr-leaf-ir",
       "role": "weights",
-      "uri": "https://huggingface.co/MongoDB/mdbr-leaf-ir",
+      "uri": "hf://MongoDB/mdbr-leaf-ir",
       "revision": "4262131b32c3182bd06e67e92ae69d7bd66e0c5c",
       "files": [
         {

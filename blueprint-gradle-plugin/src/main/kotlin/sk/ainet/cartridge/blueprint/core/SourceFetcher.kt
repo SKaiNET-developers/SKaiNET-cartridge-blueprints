@@ -95,6 +95,10 @@ class SourceFetcher(
         }
         return when {
             base.startsWith("hf://") -> "hf://${base.removePrefix("hf://").trim('/')}@${source.revision}/$path"
+            HF_REPO_PAGE.matches(base) -> throw MaterializationException(
+                "Source '${source.name}': '$base' is a Hugging Face model page, not a place files are served from, " +
+                    "and it would not pin the revision. Write it as hf://${HF_REPO_PAGE.find(base)!!.groupValues[1]}.",
+            )
             base.startsWith("https://") -> base.trimEnd('/') + "/" + path
             base.startsWith("file:") -> File(File(URI(base)), path).path
             else -> throw MaterializationException(
@@ -102,6 +106,11 @@ class SourceFetcher(
                     "hf://<org>/<repo>, an https:// URL, or file: — plain http is not fetched.",
             )
         }
+    }
+
+    private companion object {
+        /** `https://huggingface.co/<org>/<repo>`: the model's page. Files live under `/resolve/<revision>/`. */
+        val HF_REPO_PAGE = Regex("""https://huggingface\.co/([^/]+/[^/]+)/?""")
     }
 
     private fun DataSourceException.isDigestMismatch() = message?.contains("SHA-256 mismatch") == true

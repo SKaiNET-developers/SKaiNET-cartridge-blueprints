@@ -209,6 +209,23 @@ class MaterializerTest {
     }
 
     @Test
+    fun `a hugging face model page is refused as a source, a resolve url is a valid mirror`() {
+        val f = Fixture()
+        val source = Documents.blueprint(f.blueprintFile).value.source("weights")!!.copy(uri = "hf://org/model", revision = "abc123")
+        val file = source.files.single()
+        val fetcher = SourceFetcher(File(f.root, "cache"))
+        for (page in listOf("https://huggingface.co/org/model", "https://huggingface.co/org/model/")) {
+            val e = assertFailsWith<MaterializationException> { fetcher.requestUri(source.copy(uri = page), file) }
+            assertContains(e.message!!, "hf://org/model")
+        }
+        assertEquals(
+            "https://huggingface.co/org/model/resolve/abc123/model.bin",
+            SourceFetcher(File(f.root, "cache"), mirrors = mapOf("weights" to "https://huggingface.co/org/model/resolve/abc123"))
+                .requestUri(source, file),
+        )
+    }
+
+    @Test
     fun `a stale cache entry is refreshed once, offline builds never touch the network`() {
         val f = Fixture()
         val source = Documents.blueprint(f.blueprintFile).value.source("weights")!!.copy(uri = "hf://org/model", revision = "abc123")
