@@ -10,8 +10,8 @@ import sk.ainet.cartridge.profile.yolo.v1.YoloErrorCode
 import sk.ainet.cartridge.profile.yolo.v1.YoloImage
 import sk.ainet.cartridge.profile.yolo.v1.YoloImageFormat
 import sk.ainet.cartridge.profile.yolo.v1.YoloResult
-import sk.ainet.data.media.Letterbox
-import sk.ainet.data.media.nonMaxSuppression
+import sk.ainet.vision.media.Letterbox
+import sk.ainet.vision.media.nonMaxSuppression
 
 /**
  * Runs the cartridge's one compiled function: a letterboxed `[1, 3, size, size]` float image in, the raw head
@@ -25,7 +25,7 @@ public interface HeadRunner : AutoCloseable {
 /**
  * The `yolo/v1` engine of this blueprint: RGB888 → letterbox → [HeadRunner] → candidates → class-aware NMS → boxes
  * in the source image's pixels. Everything model-specific about the output layout lives in [RawHead]; the
- * letterbox and NMS are SKaiNET's (`skainet-data-media`).
+ * letterbox and NMS are SKaiNET-vision's (`vision-media`).
  */
 public class YoloV8Engine(
     override val info: YoloEngineInfo,

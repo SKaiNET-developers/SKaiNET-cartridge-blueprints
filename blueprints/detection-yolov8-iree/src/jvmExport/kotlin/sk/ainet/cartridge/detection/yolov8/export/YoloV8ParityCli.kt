@@ -3,9 +3,9 @@ package sk.ainet.cartridge.detection.yolov8.export
 import sk.ainet.cartridge.detection.yolov8.RawHead
 import sk.ainet.cartridge.detection.yolov8.model.YoloV8
 import sk.ainet.context.DirectCpuExecutionContext
-import sk.ainet.data.media.Letterbox
-import sk.ainet.data.media.ScoredBox
-import sk.ainet.data.media.nonMaxSuppression
+import sk.ainet.vision.media.Letterbox
+import sk.ainet.vision.media.ScoredBox
+import sk.ainet.vision.media.nonMaxSuppression
 import sk.ainet.lang.tensor.Shape
 import sk.ainet.lang.types.FP32
 import java.io.File

@@ -1,7 +1,7 @@
 package sk.ainet.cartridge.detection.yolov8
 
-import sk.ainet.data.media.BoundingBox
-import sk.ainet.data.media.ScoredBox
+import sk.ainet.vision.media.BoundingBox
+import sk.ainet.vision.media.ScoredBox
 
 /**
  * What the adapter needs to turn the cartridge's raw head into `yolo/v1` detections; read from descriptor
