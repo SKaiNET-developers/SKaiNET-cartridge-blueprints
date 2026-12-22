@@ -8,6 +8,16 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- Kotlin 2.4.21 → 2.5.0 for the whole repository (version catalog and the blueprint plugin's build script). A
+  Kotlin/Native compiler refuses a library written by a newer one, and SKaiNET-vision 0.1.0 and SKaiNET-audio 0.3.0
+  are compiled with 2.5.0; libraries built with older Kotlin, such as SKaiNET core up to 0.68.0, are read as before.
+  Consumers of the published blueprints and profiles need Kotlin 2.5.0 or newer from this release on.
+- `detection-yolov8-iree`: letterbox, boxes and NMS come from SKaiNET-vision (`sk.ainet.vision:vision-media` 0.1.0,
+  package `sk.ainet.vision.media`) instead of SKaiNET core's `skainet-data-media`, which leaves core after 0.68.0
+  (SKaiNET #1747). The engine goes from 0.62.1 to 0.68.0, on which SKaiNET-vision is built. Breaking for users of
+  the blueprint's Kotlin API: `BoundingBox` and `ScoredBox` in its signatures are now `sk.ainet.vision.media` types;
+  the names and fields are unchanged.
+
 ## 0.5.0 (2026-12-10)
 
 - New: `cartridge-host`, an included build with two libraries for the host side of a cartridge.

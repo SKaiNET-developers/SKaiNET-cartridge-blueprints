@@ -20,12 +20,19 @@ plugins {
 }
 
 /**
- * SKaiNET core with `Letterbox` / `nonMaxSuppression` (skainet-data-media). Released: SKaiNET 0.62.1
- * carries skainet-data-media (first publish) and the lowering fixes of SKaiNET PR #1437 — everything
- * here resolves from Maven Central. Intentionally ahead of the catalog's `skainet`, which the other
- * blueprints share; override with `-PskainetVersion=` to try another engine.
+ * SKaiNET core: 0.68.0, the engine SKaiNET-vision 0.1.0 is built on (it has the lowering fixes of
+ * SKaiNET PR #1437, in since 0.62.1). Everything here resolves from Maven Central. Intentionally ahead
+ * of the catalog's `skainet`, which the other blueprints share; override with `-PskainetVersion=` to
+ * try another engine.
  */
-val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.62.1")
+val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.68.0")
+
+/**
+ * SKaiNET-vision with `Letterbox` / `BoundingBox` / `nonMaxSuppression` (vision-media, package
+ * `sk.ainet.vision.media`). They were part of SKaiNET core (`skainet-data-media`) up to 0.68.0 and
+ * moved out of it (SKaiNET #1747). Override with `-PvisionVersion=`.
+ */
+val visionVersion = providers.gradleProperty("visionVersion").getOrElse("0.1.0")
 
 /**
  * The SKaiNET-transformers runtime with `IreeModuleRunner` + `libskainet_iree_module.so` — released:
@@ -77,7 +84,7 @@ kotlin {
             api(project(":profiles:yolo-v1"))                    // the yolo/v1 contract YoloV8Engine implements
             implementation(libs.kotlinx.serialization.json)
             api(libs.kotlinx.io.core)                             // kotlinx.io.files.Path is part of the public API (PackDir)
-            api("sk.ainet.core:skainet-data-media:$skainetVersion")   // BoundingBox / ScoredBox in the public API
+            api("sk.ainet.vision:vision-media:$visionVersion")             // BoundingBox / ScoredBox in the public API
             implementation("sk.ainet.core:skainet-lang-core:$skainetVersion")
             implementation("sk.ainet.core:skainet-lang-models:$skainetVersion")
         }

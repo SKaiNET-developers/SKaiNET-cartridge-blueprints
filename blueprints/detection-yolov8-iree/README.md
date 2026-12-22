@@ -12,8 +12,12 @@ library**. You materialize it into a cartridge with *your* profile.
 > ONNX Runtime on the host (eager and compiled, see *Verification*), and cartridges materialized from this blueprint
 > pass the golden run on a Pixel 8a through the public `yolo/v1` API (both targets detect 4 person + 1 bus on the
 > reference image with identical scores; p50 269 ms on Vulkan, 2205 ms on the CPU). Everything resolves from
-> Maven Central: SKaiNET 0.62.1 ships `skainet-data-media` and the lowering fixes, and SKaiNET-transformers
-> 0.63.1 ships `IreeModuleRunner` (PR #513).
+> Maven Central: SKaiNET 0.68.0, SKaiNET-vision 0.1.0 (`vision-media`: letterbox, boxes, NMS) and
+> SKaiNET-transformers 0.63.1 (`IreeModuleRunner`, PR #513).
+>
+> The blueprint builds and its unit tests pass on these versions. The ONNX Runtime parity check and the on-device
+> figures above were measured with SKaiNET 0.62.1, when letterbox and NMS were still part of core
+> (`skainet-data-media`); that code moved to SKaiNET-vision unchanged (SKaiNET #1747). Neither run was repeated.
 
 | | |
 |---|---|
@@ -23,7 +27,7 @@ library**. You materialize it into a cartridge with *your* profile.
 | Code license | MIT |
 | Kotlin API | Kotlin Multiplatform — `android`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`. Engine, post-processing, pack locator and the YOLOv8 graph are common code; the Android runtime binding lands with `IreeModuleRunner` |
 | Targets | `vulkan-arm64`, `cpu-arm64`, `vulkan-arm64-320` (Android `arm64-v8a`; the 320 target is the speed variant — p50 69 ms vs 212 ms full pipeline on a Pixel 8a, one person fewer on the reference image) |
-| Toolchain | SKaiNET 0.62.1 (Maven Central), Ultralytics 8.4.170 (convert only), IREE tools 3.11.0, SKaiNET-transformers runtime 0.63.1 (Maven Central) |
+| Toolchain | SKaiNET 0.68.0 and SKaiNET-vision 0.1.0 (Maven Central), Ultralytics 8.4.170 (convert only), IREE tools 3.11.0, SKaiNET-transformers runtime 0.63.1 (Maven Central) |
 
 ## What you will build
 
@@ -37,7 +41,7 @@ image-shaped happens in the Kotlin adapter, `YoloV8Engine`:
 
 ```
 RGB888 ─► Letterbox.fit / fillNchw ─► HeadRunner (the cartridge) ─► RawHead.decode ─► nonMaxSuppression ─► Letterbox.toSource ─► yolo/v1 Detections
-          (skainet-data-media)                                         (this blueprint)    (skainet-data-media)
+          (vision-media)                                               (this blueprint)    (vision-media)
 ```
 
 Thresholds, labels and the input size come from the descriptor's `attributes` (`conf_threshold`, `iou_threshold`,

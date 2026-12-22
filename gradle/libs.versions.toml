@@ -1,8 +1,10 @@
 [versions]
-# Kotlin follows the pinned SKaiNET release rather than moving on its own: 0.62.1 is compiled with
-# 2.4.21, and reading KMP metadata written by a newer Kotlin than the consumer uses does not work.
+# Kotlin has to be at least the version of the newest library a blueprint consumes: a Kotlin/Native
+# compiler refuses a klib written by a newer one ("Incompatible ABI version"), while a newer compiler
+# reads older libraries. SKaiNET-vision 0.1.0 and SKaiNET-audio 0.3.0 are compiled with 2.5.0, SKaiNET
+# core up to 0.68.0 with 2.4.21 or older.
 # The blueprint plugin's own build script hard-codes the same version twice — keep all three in step.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxSerializationJson = "1.11.0"
 jsonSchemaValidator = "0.5.5"
 # SKaiNET core and skainet-transformers move together: a transformers release carries at least the engine's
