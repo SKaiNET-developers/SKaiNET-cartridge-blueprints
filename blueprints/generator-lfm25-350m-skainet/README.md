@@ -36,11 +36,11 @@ The model implementation belongs to SKaiNET-transformers, not this repository:
   explicit decoder policy and text generator (`sk.ainet.apps.klfm2`).
 - `:profiles:llm-v1` is the single profile contract used by the adapter and worker.
 
-Until the new Transformers modules are released, use the independently reviewed
-development checkout and preserve its source state for each evaluation. The optional composite
-substitutes only those two modules; it does not include the evaluation workspace
-or copy upstream API types. Once published, omit the checkout and select the
-release with `-Plfm2TransformersVersion=<released-version>`.
+The two Transformers modules are released: the build takes SKaiNET-transformers 0.70.0 from Maven
+Central, and `-Plfm2TransformersVersion=<released-version>` selects another release. To evaluate
+unreleased Transformers code, pass a development checkout as in the commands below and preserve its
+source state for each evaluation. The optional composite substitutes only those two modules; it does
+not include the evaluation workspace or copy upstream API types.
 
 From this repository's root:
 

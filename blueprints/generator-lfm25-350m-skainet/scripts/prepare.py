@@ -25,14 +25,14 @@ CODE_LICENSE = "MIT"
 EFFECTIVE_LICENSE = ("MIT AND LicenseRef-LFM-Open-License-1.0 AND Apache-2.0 AND "
                      "LicenseRef-GPL-2.0-only-WITH-Classpath-exception-2.0")
 APACHE_2_JARS = (
-    "annotations-23.0.0.jar", "commons-math3-3.6.1.jar", "kotlin-stdlib-2.4.21.jar",
-    "kotlinx-benchmark-runtime-jvm-0.5.0.jar", "kotlinx-coroutines-core-jvm-1.11.0.jar",
-    "kotlinx-io-bytestring-jvm-0.9.1.jar", "kotlinx-io-core-jvm-0.9.1.jar",
-    "kotlinx-serialization-core-jvm-1.12.0.jar", "kotlinx-serialization-json-jvm-1.12.0.jar",
+    "annotations-23.0.0.jar", "commons-math3-3.6.1.jar", "kotlin-stdlib-2.5.0.jar",
+    "kotlinx-benchmark-runtime-jvm-0.6.0.jar", "kotlinx-coroutines-core-jvm-1.11.0.jar",
+    "kotlinx-io-bytestring-jvm-0.9.3.jar", "kotlinx-io-core-jvm-0.9.3.jar",
+    "kotlinx-serialization-core-jvm-1.13.0.jar", "kotlinx-serialization-json-jvm-1.13.0.jar",
 )
-SKAINET_JARS = tuple(f"skainet-{name}-jvm-0.62.0.jar" for name in (
+SKAINET_JARS = tuple(f"skainet-{name}-jvm-0.70.0.jar" for name in (
     "backend-api", "backend-cpu", "compile-core", "compile-dag", "compile-hlo", "compile-opt",
-    "frontend-core", "frontend-text", "io-core", "io-gguf", "io-safetensors",
+    "frontend-core", "frontend-text", "io-core", "io-gguf", "io-iree-params", "io-safetensors",
     "lang-core", "lang-dag", "lang-ksp-annotations", "lang-models", "model-identity"))
 THIRD_PARTY_JAR_LICENSES = {
     **{name: "Apache-2.0" for name in APACHE_2_JARS},
