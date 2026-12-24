@@ -8,6 +8,8 @@ The cartridge specification has its own
 
 ## Unreleased
 
+## 0.6.0 (2026-12-24)
+
 - SKaiNET core 0.70.0, SKaiNET-transformers 0.70.0, SKaiNET-audio 0.3.2 and SKaiNET-vision 0.1.2 for every blueprint
   that builds by default: the version catalog, the pins in the blueprints' build files and the `toolchain` entries of
   their recipes now name the same versions. Before, each blueprint pinned its own (core 0.61.0 to 0.68.0). The export
