@@ -132,7 +132,7 @@
       "coordinates": "sk.ainet.cartridge.blueprint"
     },
     "skainet-transformers": {
-      "version": "0.64.2",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-inference-lfm2",
       "description": "Lfm2DecodeStepExportCli: verified local checkpoint -> decode_step.mlir (packed block-quant matmuls), io.txt, embed.bf16.bin, export.json (Kotlin)"
     },

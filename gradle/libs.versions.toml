@@ -9,8 +9,8 @@ kotlinxSerializationJson = "1.11.0"
 jsonSchemaValidator = "0.5.5"
 # SKaiNET core and skainet-transformers move together: a transformers release carries at least the engine's
 # minor and may advance its own patch (0.62.2 is a transformers-only fix against engine 0.61.0).
-skainet = "0.62.1"
-transformers = "0.63.0"
+skainet = "0.70.0"
+transformers = "0.70.0"
 agp = "9.4.1"
 androidCompileSdk = "36"
 androidMinSdk = "29"
@@ -20,7 +20,7 @@ camerax = "1.4.2"
 androidxActivity = "1.9.3"
 kotlinxIo = "0.9.1"
 # SKaiNET-audio: Whisper's log-mel frontend for the Whisper binding
-skainetAudio = "0.2.2"
+skainetAudio = "0.3.2"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }

@@ -98,12 +98,12 @@
   ],
   "toolchain": {
     "skainet-transformers": {
-      "version": "0.67.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-bom",
       "description": "transformers-core (OptimizedLLMRuntime, generateUntilStop, tokenizer factory) and inference-llama (llama network DSL, config parser, SafeTensors mapping)"
     },
     "skainet": {
-      "version": "0.67.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "CPU backend, safetensors loader, random-access file sources"
     },

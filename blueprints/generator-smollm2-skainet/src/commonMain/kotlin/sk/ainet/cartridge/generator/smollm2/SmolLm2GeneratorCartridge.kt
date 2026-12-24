@@ -10,7 +10,7 @@ import sk.ainet.cartridge.profiles.llm.LlmMessage
 import sk.ainet.cartridge.profiles.llm.LlmRole
 import sk.ainet.cartridge.profiles.llm.LlmSession
 import sk.ainet.cartridge.profiles.llm.LlmSessionConfig
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.context.ExecutionContext
 import sk.ainet.io.openRandomAccessSource
 import sk.ainet.lang.types.FP32
@@ -80,7 +80,7 @@ public object SmolLm2GeneratorCartridge {
      */
     public suspend fun open(
         modelDir: String? = null,
-        ctx: ExecutionContext = DirectCpuExecutionContext(),
+        ctx: ExecutionContext = CpuExecutionContext(),
     ): SmolLm2Engine {
         val dir = modelDir ?: defaultModelDir()
             ?: error("No model directory: set SMOLLM2_MODEL_DIR or pass modelDir explicitly")

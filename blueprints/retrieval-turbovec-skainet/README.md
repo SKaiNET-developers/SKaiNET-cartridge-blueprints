@@ -27,7 +27,7 @@ python3 blueprints/retrieval-turbovec-rust/tools/make_sample_corpus.py
     -Pprofile=<your profile> -PsigningKeyFile=<ed25519 pem>
 ```
 
-`skainet-index-turbovec` 0.68.0 comes from Maven Central.
+`skainet-index-turbovec` 0.70.0 comes from Maven Central.
 
 Your profile is a copy of `profiles/example.cpu-x86-64.json` with `measurements` added; keep it out of the
 repository. The measurements are part of the descriptor, and the runtime embeds the descriptor, so a new pack takes

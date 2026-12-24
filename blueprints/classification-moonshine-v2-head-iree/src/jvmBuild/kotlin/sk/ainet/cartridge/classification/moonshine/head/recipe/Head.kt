@@ -2,7 +2,7 @@ package sk.ainet.cartridge.classification.moonshine.head.recipe
 
 import sk.ainet.cartridge.classification.moonshine.head.model.ClassificationHeadConfig
 import sk.ainet.cartridge.classification.moonshine.head.model.classificationHead
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.lang.nn.Module
 import sk.ainet.lang.tensor.Shape
 import sk.ainet.lang.types.FP32
@@ -24,7 +24,7 @@ internal fun pack(examples: List<Example>, dim: Int, rows: Int): FloatArray {
 }
 
 /** The second execution of the head: eager, on the CPU. What dev accuracy, calibration and the report are computed with. */
-internal class EagerHead(private val config: ClassificationHeadConfig, private val model: Module<FP32, Float>, private val cpu: DirectCpuExecutionContext) {
+internal class EagerHead(private val config: ClassificationHeadConfig, private val model: Module<FP32, Float>, private val cpu: CpuExecutionContext) {
 
     /** Logits per example, `[classes]` each. Batches are padded to their own longest example: padding never matters. */
     fun logits(examples: List<Example>, batch: Int = 128): List<FloatArray> = examples.chunked(batch).flatMap { chunk ->
@@ -35,7 +35,7 @@ internal class EagerHead(private val config: ClassificationHeadConfig, private v
 
     companion object {
         fun of(weights: File): EagerHead {
-            val cpu = DirectCpuExecutionContext()
+            val cpu = CpuExecutionContext()
             val config = HeadWeights.config(weights)
             val model = classificationHead(config, cpu, Random(0))
             HeadWeights.read(weights).applyTo(model, cpu)

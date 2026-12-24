@@ -20,26 +20,25 @@ plugins {
 }
 
 /**
- * SKaiNET core: 0.68.0, the engine SKaiNET-vision 0.1.0 is built on (it has the lowering fixes of
- * SKaiNET PR #1437, in since 0.62.1). Everything here resolves from Maven Central. Intentionally ahead
- * of the catalog's `skainet`, which the other blueprints share; override with `-PskainetVersion=` to
- * try another engine.
+ * SKaiNET core: 0.70.0, the engine SKaiNET-vision 0.1.2 is built on (it has the lowering fixes of
+ * SKaiNET PR #1437, in since 0.62.1). Everything here resolves from Maven Central. The same version
+ * as the catalog's `skainet`; override with `-PskainetVersion=` to try another engine.
  */
-val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.68.0")
+val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.70.0")
 
 /**
  * SKaiNET-vision with `Letterbox` / `BoundingBox` / `nonMaxSuppression` (vision-media, package
  * `sk.ainet.vision.media`). They were part of SKaiNET core (`skainet-data-media`) up to 0.68.0 and
  * moved out of it (SKaiNET #1747). Override with `-PvisionVersion=`.
  */
-val visionVersion = providers.gradleProperty("visionVersion").getOrElse("0.1.0")
+val visionVersion = providers.gradleProperty("visionVersion").getOrElse("0.1.2")
 
 /**
- * The SKaiNET-transformers runtime with `IreeModuleRunner` + `libskainet_iree_module.so` — released:
- * 0.63.1 carries it (PR #513), everything resolves from Maven Central. Override with
+ * The SKaiNET-transformers runtime with `IreeModuleRunner` + `libskainet_iree_module.so`, released
+ * since 0.63.1 (PR #513); everything resolves from Maven Central. Override with
  * `-PmoduleRuntimeVersion=` to try another runtime.
  */
-val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.63.1")
+val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.70.0")
 
 kotlin {
     explicitApi()

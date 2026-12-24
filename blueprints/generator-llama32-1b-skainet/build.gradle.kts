@@ -37,14 +37,14 @@ kotlin {
 
             // api() so the version constraints reach consumers' metadata (the LEAF lesson:
             // an implementation-scoped platform leaves api-scoped deps versionless).
-            api(project.dependencies.platform("sk.ainet.transformers:skainet-transformers-bom:0.63.1"))
+            api(project.dependencies.platform("sk.ainet.transformers:skainet-transformers-bom:0.70.0"))
             implementation("sk.ainet.transformers:skainet-transformers-core")
             implementation("sk.ainet.transformers:skainet-transformers-inference-llama")
 
             // Engine deliberately ahead of the transformers BOM's 0.62.0 pin: 0.62.1 fixed
             // SKaiNET#1436 (multi-row Q8_0/Q4_0/Q5_x native kernels zeroed every output row
             // but the last) — this blueprint's whole point is the packed-quant GGUF path.
-            implementation(project.dependencies.platform("sk.ainet:skainet-bom:0.62.3"))
+            implementation(project.dependencies.platform("sk.ainet:skainet-bom:0.70.0"))
             implementation("sk.ainet.core:skainet-lang-core")
             implementation("sk.ainet.core:skainet-backend-api")
             implementation("sk.ainet.core:skainet-backend-cpu")

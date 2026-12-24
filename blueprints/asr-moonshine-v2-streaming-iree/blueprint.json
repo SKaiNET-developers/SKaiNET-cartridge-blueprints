@@ -115,11 +115,11 @@
   ],
   "toolchain": {
     "skainet": {
-      "version": "0.61.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet:skainet-bom"
     },
     "skainet-transformers": {
-      "version": "0.62.2",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-inference-moonshine",
       "description": "MoonshineV2ExportCli: Hugging Face snapshot -> StableHLO graphs + tables (Kotlin)"
     },
@@ -139,7 +139,7 @@
       "description": "stablehlo-opt with StableHLO's TOSA legalization (--stablehlo-prepare-for-tosa --stablehlo-legalize-to-tosa), built from the Torq 2.3.0 compiler's LLVM (SKaiNET-embedded-vendors synaptics-torq/stablehlo-tosa), for graphs in params.tosa_graphs"
     },
     "iree-android-runtime": {
-      "version": "0.63.1",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-runtime-iree-android",
       "description": "libskainet_moonshine_stream.so + IreeMoonshineStream, built and published by SKaiNET-transformers from llm-runtime/iree-android/native"
     },

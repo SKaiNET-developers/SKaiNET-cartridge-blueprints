@@ -2,7 +2,7 @@ package sk.ainet.cartridge.embedding.leaf
 
 import sk.ainet.cartridge.profiles.embedding.EmbeddingDescriptor
 import sk.ainet.cartridge.profiles.embedding.EmbeddingEngine
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.context.ExecutionContext
 import sk.ainet.io.openRandomAccessSource
 import sk.ainet.io.safetensors.SafeTensorsParametersLoader
@@ -79,7 +79,7 @@ public object LeafEmbeddingCartridge {
      */
     public suspend fun open(
         modelDir: String? = null,
-        ctx: ExecutionContext = PooledExecutionContext(DirectCpuExecutionContext()),
+        ctx: ExecutionContext = PooledExecutionContext(CpuExecutionContext()),
     ): LeafEmbeddingEngine {
         val dir = modelDir ?: defaultModelDir()
             ?: error("No model directory: set LEAF_MODEL_DIR or pass modelDir explicitly")

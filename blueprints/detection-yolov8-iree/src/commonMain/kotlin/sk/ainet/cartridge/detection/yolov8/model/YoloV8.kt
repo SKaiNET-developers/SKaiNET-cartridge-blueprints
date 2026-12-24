@@ -8,7 +8,7 @@ import sk.ainet.lang.nn.topology.ModuleParameters
 import sk.ainet.lang.nn.topology.weights
 import sk.ainet.lang.tensor.Shape
 import sk.ainet.lang.tensor.Tensor
-import sk.ainet.lang.tensor.VoidOpsTensor
+import sk.ainet.lang.tensor.DataTensor
 import sk.ainet.lang.tensor.data.TensorData
 import sk.ainet.lang.tensor.ops.UpsampleMode
 import sk.ainet.lang.types.FP32
@@ -120,7 +120,7 @@ public class YoloV8(public val config: YoloV8Config = YoloV8Config()) : Module<F
 }
 
 /** A shape-only placeholder; baking replaces the parameter's value. */
-internal fun placeholder(vararg dims: Int): Tensor<FP32, Float> = VoidOpsTensor(
+internal fun placeholder(vararg dims: Int): Tensor<FP32, Float> = DataTensor(
     object : TensorData<FP32, Float> {
         override val shape: Shape = Shape(*dims)
         override fun get(vararg indices: Int): Float = 0.0f

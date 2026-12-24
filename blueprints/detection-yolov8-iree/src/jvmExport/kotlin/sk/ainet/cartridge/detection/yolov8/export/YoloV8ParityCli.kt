@@ -2,7 +2,7 @@ package sk.ainet.cartridge.detection.yolov8.export
 
 import sk.ainet.cartridge.detection.yolov8.RawHead
 import sk.ainet.cartridge.detection.yolov8.model.YoloV8
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.vision.media.Letterbox
 import sk.ainet.vision.media.ScoredBox
 import sk.ainet.vision.media.nonMaxSuppression
@@ -19,7 +19,7 @@ import kotlin.system.exitProcess
  * Host parity of the SKaiNET **eager** forward pass against an ONNX Runtime reference — the model half of B4; the
  * compiled halves (ORT vs IREE llvm-cpu on the host, IREE on the device) have their own checks. Same checkpoint,
  * same graph, same input as the export: the ONNX initializers baked into [YoloV8], run on
- * [DirectCpuExecutionContext] instead of being traced.
+ * [CpuExecutionContext] instead of being traced.
  *
  *   YOLO_ONNX=<yolov8n.onnx> YOLO_IMAGE=<image> YOLO_WORK=<dir> java … YoloV8ParityCliKt
  *
@@ -63,7 +63,7 @@ public fun main() {
         log("eager-head.f32 reused (delete it to recompute)")
     } else {
         val model = YoloV8(config)
-        val ctx = DirectCpuExecutionContext.create()
+        val ctx = CpuExecutionContext.create()
         checkpoint.bake(model, ctx)
         log("baked ${checkpoint.names.size} initializers; eager forward on ${ctx.schedule.name} …")
         val t0 = System.nanoTime()

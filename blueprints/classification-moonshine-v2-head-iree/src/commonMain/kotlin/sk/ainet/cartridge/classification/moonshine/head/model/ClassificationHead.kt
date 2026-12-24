@@ -92,7 +92,8 @@ public class MaskedAttentionPool(
     override val modules: List<Module<FP32, Float>> get() = listOf(rows, score)
     override val params: List<ModuleParameter<FP32, Float>> get() = emptyList()
 
-    override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> {
+    // The operators and tensor functions below run on the context of this forward call.
+    override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> = context(ctx) {
         val (batch, count) = input.shape.dimensions
         val flat = input.reshape(Shape(batch * count, width))
         // −1e9 on every head's score of a padded row: the mask column, spread across the heads by a row of ones.
@@ -112,7 +113,7 @@ public class MaskedAttentionPool(
             FloatArray(heads * features) { if ((it % features) / unit == it / features) 1f else 0f },
         )
         val weighted = rows.forward(flat, ctx) * ctx.ops.matmul(weights, owner)          // [b·t, heads·unit]
-        return weighted.reshape(Shape(batch, count, features)).sum(dim = 1).relu()       // [b, heads·unit]
+        weighted.reshape(Shape(batch, count, features)).sum(dim = 1).relu()              // [b, heads·unit]
     }
 
     private companion object {

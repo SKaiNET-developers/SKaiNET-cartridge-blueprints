@@ -6,11 +6,10 @@ import sk.ainet.compile.hlo.StableHloConverterFactory
 import sk.ainet.context.ExecutionContext
 import sk.ainet.lang.graph.ComputeGraph
 import sk.ainet.lang.graph.DefaultExecutionTape
-import sk.ainet.lang.graph.DefaultGraphExecutionContext
+import sk.ainet.lang.graph.RecordingExecutionContext
 import sk.ainet.lang.tensor.Shape
-import sk.ainet.lang.tensor.VoidOpsTensor
+import sk.ainet.lang.tensor.DataTensor
 import sk.ainet.lang.tensor.data.TensorData
-import sk.ainet.lang.tensor.ops.VoidTensorOps
 import sk.ainet.lang.types.FP32
 import sk.ainet.tape.Execution
 import kotlin.random.Random
@@ -24,7 +23,7 @@ internal object HeadExport {
     const val FUNCTION = "classify"
 
     fun stableHlo(config: ClassificationHeadConfig, weights: HeadWeights): String {
-        val ctx = DefaultGraphExecutionContext.tape(baseOps = VoidTensorOps())
+        val ctx = RecordingExecutionContext.symbolic()
         // Dropout is the identity outside the training phase, so the traced graph has none.
         val model = classificationHead(config.copy(dropout = 0f), ctx, Random(0))
         weights.applyTo(model, ctx)
@@ -39,16 +38,16 @@ internal object HeadExport {
         return mlir
     }
 
-    private fun trace(ctx: DefaultGraphExecutionContext, body: (ExecutionContext) -> Unit): ComputeGraph {
+    private fun trace(ctx: RecordingExecutionContext, body: (ExecutionContext) -> Unit): ComputeGraph {
         val tape = ctx.record {
-            val current = (this as DefaultGraphExecutionContext).currentTape ?: error("no tape")
+            val current = (this as RecordingExecutionContext).currentTape ?: error("no tape")
             Execution.tapeStack.pushTape(current)
             try { body(this as ExecutionContext) } finally { Execution.tapeStack.popTape() }
         }.first
         return (tape as DefaultExecutionTape).toComputeGraph(synthesizeExternalInputs = true, embedConstants = true)
     }
 
-    private fun void(shape: Shape): VoidOpsTensor<FP32, Float> = VoidOpsTensor(
+    private fun void(shape: Shape): DataTensor<FP32, Float> = DataTensor(
         object : TensorData<FP32, Float> {
             override val shape: Shape = shape
             override fun get(vararg indices: Int): Float = 0.0f

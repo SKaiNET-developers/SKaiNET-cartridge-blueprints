@@ -17,7 +17,8 @@ materialize it into a cartridge with *your* profile.
 | Kotlin API | Kotlin Multiplatform — `android`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`. Contract, pack locator and language selection are common code; a **runtime binding exists for Android** (see *Platforms*) |
 | Flavors | `en`, `de` — one language per flavor; a profile selects one or both |
 | Targets | `vulkan-armv7`, `cpu-armv7` (Android `armeabi-v7a`), `vulkan-arm64`, `cpu-arm64` (Android `arm64-v8a`); `cpu-sl26xx` (Linux aarch64, Cortex-A55, compiled by the Torq-fork compiler `skainet/iree-compiler-torq` because the SL26xx board runtime rejects upstream-IREE modules); `torq-sl26xx` (the same, with the encoder on the Torq NPU as one dispatch, through TOSA); `sl26xx-cpu-int8` (the same graphs as `torq-sl26xx`, all on the CPU, the encoder int8 × int8) |
-| Toolchain | SKaiNET 0.61.0, SKaiNET-transformers 0.62.2 (exporter), 0.63.1 (runtime: incremental frontend), IREE tools 3.11.0; SL26xx targets: `skainet/iree-compiler-torq:2.3.0`, and for `tosa_graphs` `skainet/stablehlo-tosa:2.3.0` (both from SKaiNET-embedded-vendors `synaptics-torq/`) |
+| Toolchain | SKaiNET 0.70.0, SKaiNET-transformers 0.70.0 (exporter, and runtime with the incremental frontend), IREE tools 3.11.0; SL26xx targets: `skainet/iree-compiler-torq:2.3.0`, and for `tosa_graphs` `skainet/stablehlo-tosa:2.3.0` (both from SKaiNET-embedded-vendors `synaptics-torq/`) |
+| Last run with | SKaiNET 0.61.0, SKaiNET-transformers 0.62.2 (exporter) and 0.63.1 (runtime). The export, the parity checks and the device runs in this README were not repeated on the versions above; the blueprint builds and its unit tests pass on them. |
 
 ## What you will build
 
