@@ -17,11 +17,11 @@ plugins {
 }
 
 /**
- * The SKaiNET-transformers release that ships `WhisperExportCli` (PR #510) and `IreeWhisperSession` (PR #512): 0.63.0,
- * against engine 0.62.0 — ahead of the catalog's `transformers`, which the other blueprints share. To try an unreleased
+ * The SKaiNET-transformers release that ships `WhisperExportCli` (PR #510) and `IreeWhisperSession` (PR #512, both
+ * first released with 0.63.0); the same version as the catalog's `transformers`. To try an unreleased
  * exporter, build with `-PwhisperExportVersion=<x>-SNAPSHOT -PuseMavenLocal=true` against a snapshot from its branch.
  */
-val whisperExportVersion = providers.gradleProperty("whisperExportVersion").getOrElse("0.63.0")
+val whisperExportVersion = providers.gradleProperty("whisperExportVersion").getOrElse("0.70.0")
 
 /**
  * The SKaiNET-transformers runtime that ships `IreeWhisperSession` + `libskainet_whisper_session.so`. To try an

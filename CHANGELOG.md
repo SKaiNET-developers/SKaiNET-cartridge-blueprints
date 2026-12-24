@@ -8,6 +8,25 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- SKaiNET core 0.70.0, SKaiNET-transformers 0.70.0, SKaiNET-audio 0.3.2 and SKaiNET-vision 0.1.2 for every blueprint
+  that builds by default: the version catalog, the pins in the blueprints' build files and the `toolchain` entries of
+  their recipes now name the same versions. Before, each blueprint pinned its own (core 0.61.0 to 0.68.0). The export
+  tools move with them, so a pack materialized from now on is exported with the 0.70.0 exporters. The figures in the
+  READMEs (parity, device runs) were measured with the older versions and were not repeated; each README names them
+  in a "Last run with" row.
+- Source changes for the two breaking core releases (0.69.0 and 0.70.0): `CpuExecutionContext` replaces
+  `DirectCpuExecutionContext`; the training and export tools of `classification-moonshine-v2-head-iree` and the export
+  tool of `detection-yolov8-iree` create their contexts with `cpu.forTraining()` and
+  `RecordingExecutionContext.symbolic()`; `DataTensor` replaces `VoidOpsTensor`; the head's `onForward` computes inside
+  `context(ctx) { }`. No public signature of a blueprint changes.
+- `generator-lfm25-350m-skainet`, `generator-lfm25-350m-iree` and `runtimes/lfm2-jvm` are part of the default build.
+  They were skipped unless a SKaiNET-transformers checkout or a local snapshot was given, because the LFM2 modules were
+  unreleased; they now take SKaiNET-transformers 0.70.0 from Maven Central instead of `0.63.4-SNAPSHOT`.
+- `generator-lfm25-350m-skainet`: the recipe's digest-pinned library closure is the one of the 0.70.0 build (SKaiNET
+  core 0.70.0 with the added `skainet-io-iree-params`, Kotlin 2.5.0, kotlinx-io 0.9.3, kotlinx-serialization 1.13.0,
+  kotlinx-benchmark 0.6.0). The four library sources lose the version in their names (`skainet-engine`, `jopt-simple`,
+  `jvm-deps-apache2`, `jmh-core`): the blueprint schema allows no dot in a source name, so the recipe did not validate.
+  No pack was materialized or measured with this closure.
 - Kotlin 2.4.21 → 2.5.0 for the whole repository (version catalog and the blueprint plugin's build script). A
   Kotlin/Native compiler refuses a library written by a newer one, and SKaiNET-vision 0.1.0 and SKaiNET-audio 0.3.0
   are compiled with 2.5.0; libraries built with older Kotlin, such as SKaiNET core up to 0.68.0, are read as before.

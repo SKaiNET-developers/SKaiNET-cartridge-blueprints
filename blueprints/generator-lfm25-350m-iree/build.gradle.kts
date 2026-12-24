@@ -68,7 +68,7 @@ val exportTool: Configuration by configurations.creating {
         attribute(org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.attribute, org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.jvm)
     }
 }
-val transformersVersion = providers.gradleProperty("lfm2TransformersVersion").orElse("0.63.4-SNAPSHOT")
+val transformersVersion = providers.gradleProperty("lfm2TransformersVersion").orElse("0.70.0")
 dependencies {
     implementation(project(":runtimes:lfm2-jvm"))
     exportTool("sk.ainet.transformers:skainet-transformers-inference-lfm2:${transformersVersion.get()}")

@@ -308,17 +308,17 @@
       "description": "Repository wrapper builds this JVM worker and source-only native recipe."
     },
     "kotlin": {
-      "version": "2.4.21"
+      "version": "2.5.0"
     },
     "java": {
       "version": "21"
     },
     "skainet-transformers": {
-      "version": "0.63.3",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-bom"
     },
     "skainet-engine": {
-      "version": "0.62.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.core:skainet-backend-cpu"
     },
     "llm-v1": {

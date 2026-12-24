@@ -2,10 +2,8 @@ package sk.ainet.cartridge.classification.moonshine.head
 
 import sk.ainet.cartridge.classification.moonshine.head.model.ClassificationHeadConfig
 import sk.ainet.cartridge.classification.moonshine.head.model.classificationHead
-import sk.ainet.context.DirectCpuExecutionContext
-import sk.ainet.context.Phase
-import sk.ainet.lang.graph.DefaultGradientTape
-import sk.ainet.lang.graph.DefaultGraphExecutionContext
+import sk.ainet.context.CpuExecutionContext
+import sk.ainet.lang.graph.forTraining
 import sk.ainet.lang.nn.dsl.training
 import sk.ainet.lang.nn.loss.CrossEntropyLoss
 import sk.ainet.lang.nn.optim.adam
@@ -43,8 +41,8 @@ class ClassificationHeadTest {
 
     @Test
     fun `the head trains on masked rows and ignores the padding`() {
-        val cpu = DirectCpuExecutionContext()
-        val trainCtx = DefaultGraphExecutionContext(baseOps = cpu.ops, phase = Phase.TRAIN, createTapeFactory = { _ -> DefaultGradientTape() })
+        val cpu = CpuExecutionContext()
+        val trainCtx = cpu.forTraining()
         val rng = Random(7)
         val model = classificationHead(config, trainCtx, rng)
         val runner = training<FP32, Float> {

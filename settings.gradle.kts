@@ -57,21 +57,10 @@ include(":runtimes:lfm2-torq")
 // The Compose demo graduated to SKaiNET-examples/VisionDemo.
 include(":apps:detection-yolov8-demo")
 
-// Independent source dependency while LFM2 is unreleased. No proof-workspace
-// source paths or duplicate profile/model classes are included by this recipe.
-//
-// The LFM2 projects need the sk.ainet.transformers LFM2 modules, which are not
-// published yet (SKaiNET-transformers PR #527). Until a release exists they are
-// built only when the dependency is reachable: pass
-// -Plfm2TransformersCheckout=/path/to/SKaiNET-transformers for a source build,
-// or -Plfm2TransformersVersion/-PuseMavenLocal=true for a published/local
-// snapshot. Without any of these (e.g. CI), the LFM2 projects are skipped so
-// the rest of the repository still builds; remove this gate once the modules
-// are released and the default version pin is immutable.
+// The LFM2 projects take the sk.ainet.transformers LFM2 modules from Maven Central (released with
+// SKaiNET-transformers 0.70.0). To build them against a checkout instead, pass
+// -Plfm2TransformersCheckout=/path/to/SKaiNET-transformers; -Plfm2TransformersVersion= picks another release.
 val lfm2Checkout = providers.gradleProperty("lfm2TransformersCheckout").orNull
-val lfm2Resolvable = lfm2Checkout != null ||
-    providers.gradleProperty("lfm2TransformersVersion").orNull != null ||
-    providers.gradleProperty("useMavenLocal").orNull == "true"
 lfm2Checkout?.let { checkout ->
     includeBuild(checkout) {
         dependencySubstitution {
@@ -85,13 +74,6 @@ lfm2Checkout?.let { checkout ->
         }
     }
 }
-if (lfm2Resolvable) {
-    include(":blueprints:generator-lfm25-350m-skainet")
-    include(":runtimes:lfm2-jvm")
-    include(":blueprints:generator-lfm25-350m-iree")
-} else {
-    logger.lifecycle(
-        "LFM2 projects skipped: sk.ainet.transformers LFM2 modules are unreleased. " +
-            "Pass -Plfm2TransformersCheckout=<SKaiNET-transformers checkout> to build them.",
-    )
-}
+include(":blueprints:generator-lfm25-350m-skainet")
+include(":runtimes:lfm2-jvm")
+include(":blueprints:generator-lfm25-350m-iree")

@@ -164,7 +164,7 @@
       "description": "convert only: yolov8n.pt (PyTorch pickle) -> ONNX, the format the SKaiNET weight loader reads. Never shipped."
     },
     "skainet": {
-      "version": "0.60.1",
+      "version": "0.70.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "SKaiNET DSL, StableHLO export, Letterbox and NMS (skainet-data-media)"
     },
@@ -174,7 +174,7 @@
       "description": "IREE tools (StableHLO -> IREE): iree-compile with parameter export"
     },
     "iree-android-runtime": {
-      "version": "0.63.1",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-runtime-iree-android",
       "description": "libskainet_iree_module.so + IreeModuleRunner (generic single-shot module runner), built and published by SKaiNET-transformers"
     },

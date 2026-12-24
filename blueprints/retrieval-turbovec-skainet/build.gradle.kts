@@ -17,7 +17,7 @@ plugins {
 }
 
 // The same version as toolchain.skainet-index-turbovec in blueprint.json.
-val indexVersion = "0.68.0"
+val indexVersion = "0.70.0"
 
 kotlin {
     explicitApi()

@@ -29,7 +29,7 @@ plugins {
  * unreleased runtime, build with `-PmoonshineRuntimeVersion=<x>-SNAPSHOT -PuseMavenLocal=true` against a snapshot
  * published from its branch (`:llm-runtime:iree-android:publishToMavenLocal -PVERSION_NAME=<x>-SNAPSHOT`).
  */
-val moonshineRuntimeVersion = providers.gradleProperty("moonshineRuntimeVersion").getOrElse("0.63.1")
+val moonshineRuntimeVersion = providers.gradleProperty("moonshineRuntimeVersion").getOrElse("0.70.0")
 
 kotlin {
     explicitApi()

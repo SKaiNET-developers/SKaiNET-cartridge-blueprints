@@ -17,7 +17,8 @@ catalog**. You materialize it into a cartridge with *your* profile.
 | Kotlin API | Kotlin Multiplatform — `android`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`. Contract, catalog, prompt and the resolve loop are common code; a **runtime binding exists for Android** |
 | Targets | `vulkan-armv7` (IREE `vulkan-spirv`, `valhall4`), `cpu-armv7` (IREE `llvm-cpu`, arm32) — Android `armeabi-v7a` |
 | Tool catalog | an **input** you supply ([schema](schema/tool-catalog.schema.json)); [`samples/toy-catalog.json`](samples/toy-catalog.json) is a three-function toy |
-| Toolchain | SKaiNET 0.61.0, SKaiNET-transformers 0.62.2, IREE tools 3.11.0 |
+| Toolchain | SKaiNET 0.70.0, SKaiNET-transformers 0.70.0, IREE tools 3.11.0 |
+| Last run with | SKaiNET 0.61.0, SKaiNET-transformers 0.62.2. The export, the parity checks and the device runs in this README were not repeated on the versions above; the blueprint builds and its unit tests pass on them. |
 
 ## Status
 
@@ -76,7 +77,7 @@ sha256 of the file. Apache-2.0 needs no acceptance record.
 ./gradlew :blueprints:nlu-qwen-iree:exportQwen3600m -Pprofile=profiles/mine.json
 ```
 
-One run of the released `QwenExportCli` (`sk.ainet.transformers:skainet-transformers-inference-qwen:0.62.2`) per
+One run of the released `QwenExportCli` (`sk.ainet.transformers:skainet-transformers-inference-qwen:0.70.0`) per
 flavor, with `QWEN_GRAPH=all`. It derives the architecture from the GGUF (layer count, query and key-value heads,
 head dimension, QK-norm, RoPE base, tied embeddings), traces the three graphs of the contract and writes
 `qwen-<graph>.mlir`, `qwen-<graph>.safetensors` and the flavor's `manifest.json`.
@@ -127,7 +128,7 @@ export CARTRIDGE_SIGNING_KEY="$(cat ~/keys/my-dev-key.pem)"      # openssl genpk
 ```
 
 - **Runtime** — `libskainet_iree_kv.so` for the target ABI comes from the published
-  `skainet-transformers-runtime-iree-android:0.62.2`; 0.57.0 was the first release whose session runs grouped-query
+  `skainet-transformers-runtime-iree-android:0.70.0`; 0.57.0 was the first release whose session runs grouped-query
   models and builds the head-shared chunk mask.
 - **Measure** — the first run stops with *"No `performance` for the descriptor"*. Push the pack to your device, run
   your utterances through `QwenNluCartridge`, and put what you measured into the profile. This blueprint has no

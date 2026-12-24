@@ -104,12 +104,12 @@
   ],
   "toolchain": {
     "skainet": {
-      "version": "0.63.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "SKaiNET NN DSL, training DSL and autograd, StableHLO export"
     },
     "skainet-transformers": {
-      "version": "0.64.2",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-inference-moonshine",
       "description": "The Moonshine v2 frontend and encoder with the checkpoint loader, run eagerly to compute the rows the head is trained on"
     },
@@ -119,7 +119,7 @@
       "description": "IREE tools (StableHLO -> IREE)"
     },
     "iree-android-runtime": {
-      "version": "0.64.2",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-runtime-iree-android",
       "description": "libskainet_iree_module.so + IreeModuleRunner (generic single-shot module runner), built and published by SKaiNET-transformers"
     },

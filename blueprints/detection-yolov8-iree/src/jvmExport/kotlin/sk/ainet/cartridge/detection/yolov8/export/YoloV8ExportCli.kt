@@ -16,12 +16,11 @@ import sk.ainet.compile.hlo.StableHloConverterFactory
 import sk.ainet.context.ExecutionContext
 import sk.ainet.lang.graph.ComputeGraph
 import sk.ainet.lang.graph.DefaultExecutionTape
-import sk.ainet.lang.graph.DefaultGraphExecutionContext
+import sk.ainet.lang.graph.RecordingExecutionContext
 import sk.ainet.lang.tensor.Shape
-import sk.ainet.lang.tensor.VoidOpsTensor
+import sk.ainet.lang.tensor.DataTensor
 import sk.ainet.lang.tensor.data.DenseFloatArrayTensorData
 import sk.ainet.lang.tensor.data.TensorData
-import sk.ainet.lang.tensor.ops.VoidTensorOps
 import sk.ainet.lang.types.FP32
 import sk.ainet.tape.Execution
 import java.io.File
@@ -51,7 +50,7 @@ public fun main(args: Array<String>) {
     log("${onnx.name}: ${checkpoint.names.size} initializers -> ${config.numClasses} classes, width ${config.width}, depth ${config.depth}, input $inputSize")
 
     val model = YoloV8(config)
-    val ctx = DefaultGraphExecutionContext.tape(baseOps = VoidTensorOps())
+    val ctx = RecordingExecutionContext.symbolic()
     val baked = checkpoint.bake(model, ctx)
     val unused = checkpoint.names - baked
     check(unused.isEmpty()) { "initializers the graph did not use (graph and checkpoint disagree): $unused" }
@@ -141,16 +140,16 @@ internal class OnnxInitializers(file: File) {
     }
 }
 
-private fun trace(ctx: DefaultGraphExecutionContext, body: (ExecutionContext) -> Unit): ComputeGraph {
+private fun trace(ctx: RecordingExecutionContext, body: (ExecutionContext) -> Unit): ComputeGraph {
     val tape = ctx.record {
-        val current = (this as DefaultGraphExecutionContext).currentTape ?: error("no tape")
+        val current = (this as RecordingExecutionContext).currentTape ?: error("no tape")
         Execution.tapeStack.pushTape(current)
         try { body(this as ExecutionContext) } finally { Execution.tapeStack.popTape() }
     }.first
     return (tape as DefaultExecutionTape).toComputeGraph(synthesizeExternalInputs = true, embedConstants = true)
 }
 
-private fun void(shape: Shape): VoidOpsTensor<FP32, Float> = VoidOpsTensor(
+private fun void(shape: Shape): DataTensor<FP32, Float> = DataTensor(
     object : TensorData<FP32, Float> {
         override val shape: Shape = shape
         override fun get(vararg indices: Int): Float = 0.0f

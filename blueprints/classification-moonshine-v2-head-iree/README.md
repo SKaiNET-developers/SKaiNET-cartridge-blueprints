@@ -26,7 +26,8 @@ cartridges follow the `classification/v1` task profile (ADR-019).
 | Code license | MIT |
 | Kotlin API | Kotlin Multiplatform (`jvm`, `android`): the head, the pack locator, the classifier and the decision are common code; the Android binding runs the compiled module |
 | Targets | `vulkan-armv7`, `cpu-armv7`, `vulkan-arm64`, `cpu-arm64` (Android) |
-| Toolchain | SKaiNET 0.63.0, SKaiNET-transformers 0.64.2, IREE tools 3.11.0 (all from Maven Central, plus the IREE tools image) |
+| Toolchain | SKaiNET 0.70.0, SKaiNET-transformers 0.70.0, IREE tools 3.11.0 (all from Maven Central, plus the IREE tools image) |
+| Last run with | SKaiNET 0.63.0, SKaiNET-transformers 0.64.2. The export, the parity checks and the device runs in this README were not repeated on the versions above; the blueprint builds and its unit tests pass on them. |
 
 ## Three files
 
@@ -85,14 +86,14 @@ The head is written once, in the SKaiNET DSL
 A custom module does the pooling; the rest is the layer DSL:
 
 ```kotlin
-override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> {
+override fun onForward(input: Tensor<FP32, Float>, ctx: ExecutionContext): Tensor<FP32, Float> = context(ctx) {
     val (batch, count) = input.shape.dimensions
     val flat = input.reshape(Shape(batch * count, width))
     val padded = (flat.narrow(dim = 1, start = dim, length = 1) - 1f) * MASKED       // −1e9 on padded rows
     val scores = score.forward(flat, ctx) + ctx.ops.matmul(padded, ones)             // [b·t, heads]
     val weights = …softmax(dim = 1)…                                                 // per head, over the rows
     val weighted = rows.forward(flat, ctx) * ctx.ops.matmul(weights, owner)          // each head weighs its own features
-    return weighted.reshape(Shape(batch, count, features)).sum(dim = 1).relu()
+    weighted.reshape(Shape(batch, count, features)).sum(dim = 1).relu()
 }
 
 MLP(
@@ -109,9 +110,9 @@ The same object is then used three ways. Nothing in the definition knows which.
 
 | Execution | Context | Where |
 |---|---|---|
-| **Trained** | `DefaultGraphExecutionContext(phase = Phase.TRAIN, …)`: dropout on, the tape records for autograd | `TrainCli`, with the training DSL below |
-| **Run eagerly** | `DirectCpuExecutionContext()` | dev accuracy, calibration, the quality report, the parity reference |
-| **Traced** | `DefaultGraphExecutionContext.tape(VoidTensorOps())` → `StableHloConverterFactory` | `ExportCli`: one static StableHLO function, weights folded in |
+| **Trained** | `cpu.forTraining()`: dropout on, the tape records for autograd | `TrainCli`, with the training DSL below |
+| **Run eagerly** | `CpuExecutionContext()` | dev accuracy, calibration, the quality report, the parity reference |
+| **Traced** | `RecordingExecutionContext.symbolic()` → `StableHloConverterFactory` | `ExportCli`: one static StableHLO function, weights folded in |
 
 Training is the SKaiNET training DSL:
 

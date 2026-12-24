@@ -19,13 +19,13 @@ plugins {
 }
 
 /** SKaiNET core: NN DSL, training DSL, autograd, StableHLO export. `-PskainetVersion=` tries another engine. */
-val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.63.0")
+val skainetVersion = providers.gradleProperty("skainetVersion").getOrElse("0.70.0")
 
 /** SKaiNET-transformers: the Moonshine v2 frontend and encoder with the checkpoint loader. */
-val transformersVersion = providers.gradleProperty("transformersVersion").getOrElse("0.64.2")
+val transformersVersion = providers.gradleProperty("transformersVersion").getOrElse("0.70.0")
 
 /** The SKaiNET-transformers Android runtime with the generic module runner `libskainet_iree_module.so`. */
-val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.64.2")
+val moduleRuntimeVersion = providers.gradleProperty("moduleRuntimeVersion").getOrElse("0.70.0")
 
 /** The example's data adapter only (src/jvmExample): parquet through DuckDB. Never on the recipe's classpath. */
 val duckdbVersion = "2.0.0.1"

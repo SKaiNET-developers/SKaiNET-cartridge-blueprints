@@ -95,12 +95,12 @@
   ],
   "toolchain": {
     "skainet-transformers": {
-      "version": "0.62.2",
+      "version": "0.70.0",
       "coordinates": "sk.ainet.transformers:skainet-transformers-bom",
       "description": "inference-bert (encoder, tokenizer, config parsing) and llm-api (EmbeddingModel SPI)"
     },
     "skainet": {
-      "version": "0.61.0",
+      "version": "0.70.0",
       "coordinates": "sk.ainet:skainet-bom",
       "description": "CPU backend, safetensors loader, random-access file sources"
     },

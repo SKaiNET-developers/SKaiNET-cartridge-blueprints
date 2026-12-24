@@ -10,7 +10,7 @@ import sk.ainet.cartridge.profiles.llm.LlmMessage
 import sk.ainet.cartridge.profiles.llm.LlmRole
 import sk.ainet.cartridge.profiles.llm.LlmSession
 import sk.ainet.cartridge.profiles.llm.LlmSessionConfig
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.context.ExecutionContext
 import sk.ainet.io.openRandomAccessSource
 import sk.ainet.lang.nn.dsl.decoder.DecoderGgufWeightLoader
@@ -78,7 +78,7 @@ public object Llama32GeneratorCartridge {
      */
     public suspend fun open(
         modelDir: String? = null,
-        ctx: ExecutionContext = DirectCpuExecutionContext(),
+        ctx: ExecutionContext = CpuExecutionContext(),
     ): Llama32Engine {
         installKernelPacks()
         val dir = modelDir ?: defaultModelDir()

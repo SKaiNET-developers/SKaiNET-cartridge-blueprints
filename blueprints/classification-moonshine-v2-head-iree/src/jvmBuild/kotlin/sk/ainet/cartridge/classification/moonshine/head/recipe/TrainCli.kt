@@ -5,10 +5,8 @@ import sk.ainet.cartridge.classification.moonshine.head.Decision
 import sk.ainet.cartridge.classification.moonshine.head.LabelSet
 import sk.ainet.cartridge.classification.moonshine.head.model.ClassificationHeadConfig
 import sk.ainet.cartridge.classification.moonshine.head.model.classificationHead
-import sk.ainet.context.DirectCpuExecutionContext
-import sk.ainet.context.Phase
-import sk.ainet.lang.graph.DefaultGradientTape
-import sk.ainet.lang.graph.DefaultGraphExecutionContext
+import sk.ainet.context.CpuExecutionContext
+import sk.ainet.lang.graph.forTraining
 import sk.ainet.lang.nn.dsl.training
 import sk.ainet.lang.nn.loss.CrossEntropyLoss
 import sk.ainet.lang.nn.optim.adam
@@ -67,8 +65,8 @@ public fun main(args: Array<String>) {
         hidden = a.int("hidden", 256), dropout = a.float("dropout", 0.3f), heads = a.int("heads", 8),
     )
     val random = Random(seed)
-    val cpu = DirectCpuExecutionContext()
-    val ctx = DefaultGraphExecutionContext(baseOps = cpu.ops, phase = Phase.TRAIN, createTapeFactory = { _ -> DefaultGradientTape() })
+    val cpu = CpuExecutionContext()
+    val ctx = cpu.forTraining()
     val model = classificationHead(config, ctx, random)
     val runner = training<FP32, Float> {
         model { model }

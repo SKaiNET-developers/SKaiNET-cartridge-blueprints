@@ -23,7 +23,7 @@ plugins {
  * unreleased exporter, pass `-Plfm2TransformersCheckout=/path/to/SKaiNET-transformers` (the root settings substitute
  * the module with the checkout's project).
  */
-val lfm2TorqTransformersVersion = providers.gradleProperty("lfm2TorqTransformersVersion").getOrElse("0.64.2")
+val lfm2TorqTransformersVersion = providers.gradleProperty("lfm2TorqTransformersVersion").getOrElse("0.70.0")
 
 kotlin {
     explicitApi()

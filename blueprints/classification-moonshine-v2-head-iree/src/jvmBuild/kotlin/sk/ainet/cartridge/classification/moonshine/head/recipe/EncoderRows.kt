@@ -1,6 +1,6 @@
 package sk.ainet.cartridge.classification.moonshine.head.recipe
 
-import sk.ainet.context.DirectCpuExecutionContext
+import sk.ainet.context.CpuExecutionContext
 import sk.ainet.lang.nn.Module
 import sk.ainet.lang.tensor.Shape
 import sk.ainet.lang.types.FP32
@@ -24,7 +24,7 @@ import java.io.File
  */
 internal class EncoderRows(modelDir: File) : AutoCloseable {
     private val checkpoint = MoonshineV2Checkpoint(modelDir)
-    private val ctx = DirectCpuExecutionContext.create()
+    private val ctx = CpuExecutionContext.create()
     private val frontend: Module<FP32, Float> = moonshineV2Frontend<FP32, Float>(FP32::class, checkpoint.config.dim)
         .also { checkpoint.bake(it, MoonshineV2HfWeightMap::frontend, FP32::class, ctx) }
     private val encoder: Module<FP32, Float> = moonshineV2Encoder<FP32, Float>(checkpoint.config, FP32::class)

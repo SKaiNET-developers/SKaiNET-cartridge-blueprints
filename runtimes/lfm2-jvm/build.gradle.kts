@@ -19,9 +19,9 @@ abstract class SingleWorkerClasspathArguments : CommandLineArgumentProvider {
         listOf("-Dlfm2.singleWorker.classpath=" + runtimeClasspath.asPath)
 }
 
-// Unreleased modules are supplied by the independently pinned Transformers source
-// checkout, or by a builder-selected published release once available.
-val lfm2TransformersVersion = providers.gradleProperty("lfm2TransformersVersion").orElse("0.63.4-SNAPSHOT")
+// The released Transformers modules; a source checkout (-Plfm2TransformersCheckout) or another
+// release (-Plfm2TransformersVersion) can replace them.
+val lfm2TransformersVersion = providers.gradleProperty("lfm2TransformersVersion").orElse("0.70.0")
 dependencies {
     api(project(":profiles:llm-v1"))
     api("sk.ainet.transformers:skainet-transformers-inference-lfm2:${lfm2TransformersVersion.get()}")
