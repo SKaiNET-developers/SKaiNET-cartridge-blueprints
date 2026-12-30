@@ -8,6 +8,14 @@ The cartridge specification has its own
 
 ## Unreleased
 
+- `generator-qwen3-skainet` 0.1.0: Qwen3-0.6B (Q4_K_M GGUF, weights kept packed) in eager mode through `llm/v1`, for
+  `jvm`, `android`, iOS, `macosArm64`, `wasmJs` and `js`. Beyond the profile it offers tokenization, completion without
+  a chat template, and an inspector with the next-token distribution and each block's residual stream. Run with the
+  model on the JVM only; the other targets compile.
+- `profiles/llm-v1` also builds for `android`, `wasmJs` and `js`.
+- `sk.ainet.cartridge.profiles:llm-v1` and `sk.ainet.cartridge:generator-qwen3-skainet` are published to Maven Central
+  from the next release on.
+
 ## 0.6.0 (2026-12-24)
 
 - SKaiNET core 0.70.0, SKaiNET-transformers 0.70.0, SKaiNET-audio 0.3.2 and SKaiNET-vision 0.1.2 for every blueprint
