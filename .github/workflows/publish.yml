@@ -8,6 +8,8 @@ name: release
 #     sk.ainet.cartridge.blueprint:sk.ainet.cartridge.blueprint.gradle.plugin
 #   sk.ainet.cartridge:cartridge-pack          — reads and verifies a pack; the plugin depends on it
 #   sk.ainet.cartridge:cartridge-host-jvm      — loads a verified pack on the JVM through the Runtime ABI
+#   sk.ainet.cartridge.profiles:llm-v1         — the llm/v1 task-profile contract
+#   sk.ainet.cartridge:generator-qwen3-skainet — the blueprint's consumer library
 #
 # Code only, at VERSION_NAME from gradle.properties. Packs (weights, compiled models) are never
 # published — they are materialized locally from the blueprint ("redistribution: restricted").
@@ -92,6 +94,7 @@ jobs:
       - name: Publish to MavenCentral
         run: >
           ./gradlew :profiles:yolo-v1:publish :blueprints:detection-yolov8-iree:publish
+          :profiles:llm-v1:publish :blueprints:generator-qwen3-skainet:publish
           --no-configuration-cache --stacktrace
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
@@ -126,6 +129,7 @@ jobs:
       - name: Dry run — publish to Maven Local (no upload)
         run: >
           ./gradlew :profiles:yolo-v1:publishToMavenLocal :blueprints:detection-yolov8-iree:publishToMavenLocal
+          :profiles:llm-v1:publishToMavenLocal :blueprints:generator-qwen3-skainet:publishToMavenLocal
           --no-configuration-cache --stacktrace
           -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false
 
@@ -146,6 +150,7 @@ jobs:
       - name: Dry run — resolve the MavenCentral task graph (no upload)
         run: >
           ./gradlew :profiles:yolo-v1:publish :blueprints:detection-yolov8-iree:publish
+          :profiles:llm-v1:publish :blueprints:generator-qwen3-skainet:publish
           --dry-run --no-configuration-cache --stacktrace
 
       - name: Dry run — resolve the host libraries' MavenCentral task graph (no upload)
